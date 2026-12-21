@@ -107,7 +107,16 @@ class Agent:
                     },
                 )
                 res.raise_for_status()
-                data = res.json()
+                try:
+                    data = res.json()
+                except ValueError as exc:
+                    raise ModelFailure(
+                        "The provider returned an unreadable response. Check the endpoint and try again."
+                    ) from exc
+                if not isinstance(data, dict) or not isinstance(data.get("usage") or {}, dict):
+                    raise ModelFailure(
+                        "Unexpected provider response. Check the model and endpoint."
+                    )
                 self.usage.append(
                     dict(
                         role=self.role,
@@ -129,7 +138,8 @@ class Agent:
                     402: "Check billing and remaining provider credits.",
                     400: "Check the model ID, context size and support for JSON output.",
                 }.get(status, "Check provider availability and model access.")
-                raise ModelFailure(f"{self.role} · HTTP {status}. {detail}") from e
+                source = "Provider" if self.role == "connection" else self.role
+                raise ModelFailure(f"{source} · HTTP {status}. {detail}") from e
             except httpx.HTTPError as e:
                 raise ModelFailure(
                     f"{self.role} model unreachable or timed out. Check the configured endpoint."

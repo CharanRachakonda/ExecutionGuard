@@ -76,9 +76,26 @@ class ProviderTest(unittest.TestCase):
             )
             with patch("guard.model.httpx.post", return_value=res):
                 r = self.client.post("/api/provider/check", json={}, headers=headers("openai"))
-                self.assertEqual(r.status_code, 502)
+                self.assertEqual(r.status_code, 422)
                 self.assertIn(str(status), r.text)
                 self.assertNotIn("fake-for-test", r.text)
+
+    def test_provider_html_is_redacted_without_retry(self):
+        url = PROVIDERS["groq"][1]
+        for status in (200, 502):
+            response = httpx.Response(
+                status,
+                request=httpx.Request("POST", url),
+                text="<!DOCTYPE html><body>private gateway page</body>",
+                headers={"Content-Type": "text/html"},
+            )
+            with patch("guard.model.httpx.post", return_value=response) as post:
+                result = self.client.post("/api/provider/check", json={}, headers=headers("groq"))
+            post.assert_called_once()
+            self.assertEqual(result.status_code, 422)
+            self.assertTrue(result.json()["detail"])
+            self.assertNotIn("private gateway page", result.text)
+            self.assertNotIn("fake-for-test", result.text)
 
     def test_hosted_debate_and_execution(self):
         _, url, model, _ = PROVIDERS["openai"]

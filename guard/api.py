@@ -136,7 +136,9 @@ def check_provider(request: Request):
             agent = Agent("connection", "This is a connection test.", [], lambda *args: None)
             agent.ask('Return {"status":"ready"}.', {}, schema(status=["ready"]))
         except ModelFailure as exc:
-            raise HTTPException(502, str(exc)) from exc
+            # The submitted provider configuration failed validation. Some preview
+            # gateways replace HTTP 502 bodies with an HTML error page.
+            raise HTTPException(422, str(exc)) from exc
     return {"ok": True}
 
 

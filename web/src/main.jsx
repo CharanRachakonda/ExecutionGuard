@@ -1,3 +1,4 @@
+import { api } from "./api.js";
 import { Team, Timeline, Delivery } from "./team";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -36,32 +37,6 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "./style.css";
 
 const j = JSON.stringify;
-async function api(path, body, provider) {
-  const r = await fetch("/api/" + path, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(provider
-        ? {
-            "X-EG-Provider": provider.id,
-            "X-EG-Model": provider.model,
-            "X-EG-Key": provider.key,
-          }
-        : {}),
-      Authorization: "Bearer " + (sessionStorage.egKey || ""),
-    },
-    redirect: "error",
-    method: body ? "POST" : "GET",
-    body: body ? j(body) : undefined,
-  });
-  const v = await r.json();
-  if (!r.ok)
-    throw Error(
-      Array.isArray(v.detail)
-        ? v.detail.map((e) => e.msg).join(" · ")
-        : v.detail,
-    );
-  return v;
-}
 function download(obj, name) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
@@ -668,7 +643,10 @@ function List({ go }) {
   useEffect(() => {
     const load = () =>
       api("reviews")
-        .then(set)
+        .then((rows) => {
+          err("");
+          set(rows);
+        })
         .catch((e) => err(e.message));
     load();
     const t = setInterval(load, 3000);
@@ -734,7 +712,15 @@ function Report({ id, edit }) {
       clearTimeout(t);
     };
   }, [id]);
-  if (error) return <p>{error}</p>;
+  if (error)
+    return (
+      <section className="panel">
+        <p role="alert">{error}</p>
+        <button className="primary" onClick={() => location.reload()}>
+          Reload review
+        </button>
+      </section>
+    );
   if (!job || job.status === "running")
     return (
       <>
@@ -1098,9 +1084,21 @@ function App() {
         setup(c);
         set(draft(c.examples[0]));
       })
-      .catch((e) => err(e.message));
+      .catch(err);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  if (error && !error.needsToken)
+    return (
+      <main>
+        <section className="panel">
+          <h2>Couldn’t load ExecutionGuard</h2>
+          <p role="alert">{error.message}</p>
+          <button className="primary" onClick={() => location.reload()}>
+            Retry
+          </button>
+        </section>
+      </main>
+    );
   if (error)
     return (
       <main>
@@ -1108,7 +1106,7 @@ function App() {
           className="panel"
           onSubmit={(e) => {
             e.preventDefault();
-            sessionStorage.egKey = e.target.key.value;
+            sessionStorage.egKey = e.target.key.value.trim();
             location.reload();
           }}
         >
@@ -1116,10 +1114,14 @@ function App() {
             <LockKeyhole />
             ExecutionGuard
           </h2>
-          <p>{error}</p>
+          <p role="alert">{error.message}</p>
           <label>
-            Access token
-            <input name="key" type="password" />
+            Workspace access token
+            <input name="key" type="password" required autoComplete="off" />
+            <small>
+              Use your workspace token here. Enter provider keys only in AI
+              settings.
+            </small>
           </label>
           <button className="primary">Connect</button>
         </form>
