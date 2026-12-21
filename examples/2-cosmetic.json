@@ -1,0 +1,23 @@
+{
+  "title": "Normalize whitespace",
+  "target": "label",
+  "base": "def label(x):\n    return x.strip()\n",
+  "head": "def label(x):\n    return x.strip()  # normalize\n",
+  "patch": "",
+  "checks": [
+    {
+      "args": [
+        " hi "
+      ],
+      "expected": "hi",
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "expected": "",
+      "kind": "preserve"
+    }
+  ]
+}

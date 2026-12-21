@@ -1,0 +1,23 @@
+{
+  "title": "Double all quantities",
+  "target": "double",
+  "base": "def double(x):\n    return x+x\n",
+  "head": "def double(x):\n    return x*2\n",
+  "patch": "",
+  "checks": [
+    {
+      "args": [
+        0
+      ],
+      "expected": 0,
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        5
+      ],
+      "expected": 10,
+      "kind": "preserve"
+    }
+  ]
+}

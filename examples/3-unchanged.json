@@ -1,0 +1,26 @@
+{
+  "title": "Support empty baskets",
+  "target": "subtotal",
+  "base": "def subtotal(x):\n    return sum(x)\n",
+  "head": "def subtotal(x):\n    if not x:\n        return 0\n    return sum(x)\n",
+  "patch": "",
+  "checks": [
+    {
+      "args": [
+        []
+      ],
+      "expected": 0,
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        [
+          1,
+          2
+        ]
+      ],
+      "expected": 3,
+      "kind": "preserve"
+    }
+  ]
+}

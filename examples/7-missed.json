@@ -1,0 +1,23 @@
+{
+  "title": "Preserve letter case",
+  "target": "name",
+  "base": "def name(x):\n    return x.strip()\n",
+  "head": "def name(x):\n    return x.strip().lower()\n",
+  "patch": "",
+  "checks": [
+    {
+      "args": [
+        " ab "
+      ],
+      "expected": "ab",
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        "cd"
+      ],
+      "expected": "cd",
+      "kind": "preserve"
+    }
+  ]
+}

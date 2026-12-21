@@ -1,0 +1,35 @@
+{
+  "title": "Handle empty lists",
+  "target": "first_item",
+  "base": "def first_item(x):\n    return x[0]\n",
+  "head": "def first_item(x):\n    if not x:\n        return None\n    return x[-1]\n",
+  "patch": "def first_item(x):\n    return 2\n",
+  "checks": [
+    {
+      "args": [
+        [
+          2,
+          3
+        ]
+      ],
+      "expected": 2,
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        [
+          7
+        ]
+      ],
+      "expected": 7,
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        []
+      ],
+      "expected": null,
+      "kind": "intent"
+    }
+  ]
+}

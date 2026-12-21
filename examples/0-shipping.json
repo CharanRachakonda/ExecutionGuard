@@ -1,0 +1,32 @@
+{
+  "title": "Add free shipping for premium members",
+  "target": "shipping_fee",
+  "base": "def shipping_fee(total, premium):\n    if total >= 50:\n        return 0\n    return 5\n",
+  "head": "def shipping_fee(total, premium):\n    if premium:\n        return 0\n    if total > 50:\n        return 0\n    return 5\n",
+  "checks": [
+    {
+      "args": [
+        50,
+        false
+      ],
+      "expected": 0,
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        30,
+        false
+      ],
+      "expected": 5,
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        30,
+        true
+      ],
+      "expected": 0,
+      "kind": "intent"
+    }
+  ]
+}

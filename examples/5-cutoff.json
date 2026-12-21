@@ -1,0 +1,23 @@
+{
+  "title": "Accept scores at the cutoff",
+  "target": "grade",
+  "base": "def grade(x):\n    return x >= 60\n",
+  "head": "def grade(x):\n    if x < 0:\n        return False\n    return x > 60\n",
+  "patch": "def grade(x):\n    return x >=\n",
+  "checks": [
+    {
+      "args": [
+        60
+      ],
+      "expected": true,
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        59
+      ],
+      "expected": false,
+      "kind": "preserve"
+    }
+  ]
+}

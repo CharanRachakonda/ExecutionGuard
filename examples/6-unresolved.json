@@ -1,0 +1,23 @@
+{
+  "title": "Cap the service fee",
+  "target": "ceil_fee",
+  "base": "def ceil_fee(x):\n    return min(x,20)\n",
+  "head": "def ceil_fee(x):\n    return min(x,25)\n",
+  "patch": "",
+  "checks": [
+    {
+      "args": [
+        15
+      ],
+      "expected": 15,
+      "kind": "preserve"
+    },
+    {
+      "args": [
+        22
+      ],
+      "expected": 20,
+      "kind": "preserve"
+    }
+  ]
+}

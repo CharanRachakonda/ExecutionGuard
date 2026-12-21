@@ -1,0 +1,969 @@
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ShieldCheck,
+  GitCompareArrows,
+  History,
+  ChartNoAxesCombined,
+  ArrowLeft,
+  ArrowRight,
+  Play,
+  Plus,
+  Trash2,
+  GitBranch,
+  GitPullRequest,
+  ChevronDown,
+  ChevronRight,
+  FlaskConical,
+  BookOpen,
+  Download,
+  CircleCheck,
+  FileCode2,
+  Box,
+  LoaderCircle,
+  X,
+  Terminal,
+  LockKeyhole,
+  CircleAlert,
+} from "lucide-react";
+import Prism from "prismjs";
+import "prismjs/components/prism-python";
+import "@fontsource-variable/inter";
+import "@fontsource/ibm-plex-mono/400.css";
+import "./style.css";
+
+const j = JSON.stringify;
+async function api(path, body) {
+  const r = await fetch("/api/" + path, {
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + (sessionStorage.egKey || ""),
+    },
+    method: body ? "POST" : "GET",
+    body: body ? j(body) : undefined,
+  });
+  const v = await r.json();
+  if (!r.ok)
+    throw Error(
+      Array.isArray(v.detail)
+        ? v.detail.map((e) => e.msg).join(" · ")
+        : v.detail,
+    );
+  return v;
+}
+function download(obj, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }),
+  );
+  link.download = name + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+function Editor({ label, value, change, icon: Icon }) {
+  const overlay = useRef();
+  const lines = value.split("\n");
+  return (
+    <div className="editor">
+      <div className="edbar">
+        <Icon size={16} />
+        {label}
+        <span>{lines.length} lines</span>
+      </div>
+      <div className="code">
+        <pre ref={overlay} aria-hidden="true">
+          {lines.map((line, i) => (
+            <div key={i}>
+              <em>{i + 1}</em>
+              <span
+                dangerouslySetInnerHTML={{
+                  __html: Prism.highlight(
+                    line,
+                    Prism.languages.python,
+                    "python",
+                  ),
+                }}
+              />
+            </div>
+          ))}
+        </pre>
+        <textarea
+          aria-label={label}
+          spellCheck="false"
+          wrap="off"
+          value={value}
+          onChange={(e) => change(e.target.value)}
+          onScroll={(e) => {
+            overlay.current.scrollTop = e.target.scrollTop;
+            overlay.current.scrollLeft = e.target.scrollLeft;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Tab") {
+              e.preventDefault();
+              let t = e.currentTarget;
+              let pos = t.selectionStart;
+              change(
+                value.slice(0, pos) + "    " + value.slice(t.selectionEnd),
+              );
+              requestAnimationFrame(() =>
+                t.setSelectionRange(pos + 4, pos + 4),
+              );
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+function Dialog({ title, close, children }) {
+  const ref = useRef();
+  useEffect(() => {
+    ref.current.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} onCancel={close}>
+      <div className="row">
+        <h2>{title}</h2>
+        <button aria-label="Close" className="icon" onClick={close}>
+          <X />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+function Import({ close, load }) {
+  const [s, set] = useState({
+    provider: "github",
+    repo: "",
+    ref: "",
+    path: "",
+    target: "",
+  });
+  const [error, err] = useState("");
+  const [busy, wait] = useState(false);
+  return (
+    <Dialog title="Import from repository" close={close}>
+      <p>
+        Load the same top-level Python function at two revisions. Add your own
+        test cases after import.
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          wait(true);
+          try {
+            load(await api("import", s));
+            close();
+          } catch (e) {
+            err(e.message);
+            wait(false);
+          }
+        }}
+      >
+        <label>
+          Provider
+          <select
+            value={s.provider}
+            onChange={(e) => set({ ...s, provider: e.target.value })}
+          >
+            <option value="github">GitHub</option>
+            <option value="gitlab">GitLab</option>
+          </select>
+        </label>
+        {Object.entries({
+          repo: ["Repository", "owner/project"],
+          ref: [
+            s.provider === "github"
+              ? "Pull request number or full commit SHA"
+              : "Merge request number or full commit SHA",
+            "42",
+          ],
+          path: ["File path", "src/pricing.py"],
+          target: ["Function", "shipping_fee"],
+        }).map(([k, [l, h]]) => (
+          <label key={k}>
+            {l}
+            <input
+              required
+              value={s[k]}
+              placeholder={h}
+              onChange={(e) => set({ ...s, [k]: e.target.value })}
+            />
+          </label>
+        ))}
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>
+          {busy ? "Loading…" : "Import function"}
+          <ArrowRight />
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+const blank = {
+  title: "",
+  target: "",
+  base: "",
+  head: "",
+  checks: [
+    { args: [], expected: null },
+    { args: [], expected: null },
+  ],
+};
+const draft = (c) => ({
+  ...c,
+  mode: c.mode || "local",
+  patch: c.patch || "",
+  checks: c.checks.map((t) => ({
+    args: j(t.args),
+    expected: j(t.expected),
+    kind: t.kind || "preserve",
+  })),
+});
+function Compose({ data, set, config, go }) {
+  const [modal, show] = useState(false),
+    [busy, wait] = useState(false),
+    [error, err] = useState("");
+  const setField = (k, v) => set({ ...data, [k]: v });
+  const changeCheck = (i, key, val) =>
+    setField(
+      "checks",
+      data.checks.map((t, a) => (i === a ? { ...t, [key]: val } : t)),
+    );
+  const run = async () => {
+    wait(true);
+    err("");
+    try {
+      const checks = data.checks.map((c, i) => {
+        try {
+          const args = JSON.parse(c.args);
+          if (!Array.isArray(args)) throw Error();
+          return { ...c, args, expected: JSON.parse(c.expected) };
+        } catch {
+          throw Error(
+            "Check " +
+              (i + 1) +
+              " needs a JSON argument list and expected value.",
+          );
+        }
+      });
+      const res = await api("reviews", { ...data, checks });
+      go("review/" + res.id);
+    } catch (e) {
+      err(e.message);
+      wait(false);
+    }
+  };
+  const btn = (
+    <button className="primary" disabled={busy} onClick={run}>
+      <Play fill="currentColor" />
+      Run review
+    </button>
+  );
+  return (
+    <>
+      <div className="heading">
+        <div>
+          <h1>New review</h1>
+          <p>
+            Compare Python revisions and verify a repair against your test
+            cases.
+          </p>
+        </div>
+        <div className="actions">
+          <div className="samples">
+            <FlaskConical />
+            Examples
+            <ChevronDown />
+            <select
+              aria-label="Load example"
+              value=""
+              onChange={(e) => {
+                set(
+                  draft(
+                    e.target.value === "clear"
+                      ? blank
+                      : config.examples[e.target.value],
+                  ),
+                );
+                err("");
+              }}
+            >
+              <option disabled value="">
+                Select an example
+              </option>
+              {config.examples.map((v, i) => (
+                <option key={i} value={i}>
+                  {v.title}
+                </option>
+              ))}
+              <option value="clear">Start blank</option>
+            </select>
+          </div>
+          {btn}
+        </div>
+      </div>
+      <section className="panel source">
+        <div className="row">
+          <h2>
+            <GitCompareArrows />
+            Code change
+          </h2>
+          <button className="link" onClick={() => show(true)}>
+            <GitPullRequest />
+            Import from repository
+          </button>
+        </div>
+        <div className="fields">
+          <label>
+            Change description
+            <input
+              placeholder="Describe the intended change"
+              value={data.title}
+              onChange={(e) => setField("title", e.target.value)}
+            />
+          </label>
+          <label>
+            Function name
+            <input
+              className="mono"
+              value={data.target}
+              placeholder="function_name"
+              onChange={(e) => setField("target", e.target.value)}
+            />
+          </label>
+        </div>
+        {data.origin && data.origin !== "Editor" && (
+          <p className="origin">{data.origin}</p>
+        )}
+        <div className="editors">
+          <Editor
+            icon={GitBranch}
+            label="Base revision"
+            value={data.base}
+            change={(v) => setField("base", v)}
+          />
+          <Editor
+            icon={GitPullRequest}
+            label="Proposed change"
+            value={data.head}
+            change={(v) => setField("head", v)}
+          />
+        </div>
+        <details className="patch">
+          <summary>
+            <ChevronRight />
+            Candidate patch <span>Optional</span>
+          </summary>
+          <Editor
+            icon={FileCode2}
+            label="Try this repair first"
+            value={data.patch}
+            change={(v) => setField("patch", v)}
+          />
+        </details>
+      </section>
+      <section className="panel">
+        <div className="row">
+          <h2>
+            <FlaskConical />
+            Test cases <b>{data.checks.length}</b>
+          </h2>
+          <button
+            className="link"
+            disabled={data.checks.length >= 24}
+            onClick={() =>
+              setField("checks", [
+                ...data.checks,
+                { kind: "preserve", args: "", expected: "" },
+              ])
+            }
+          >
+            <Plus />
+            Add case
+          </button>
+        </div>
+        <div className="tests">
+          <div className="test labels">
+            <span>#</span>
+            <span>Arguments</span>
+            <span>Expected output</span>
+            <span>Behavior</span>
+          </div>
+          {data.checks.map((c, i) => (
+            <div className="test" key={i}>
+              <span>{i + 1}</span>
+              {["args", "expected"].map((k) => (
+                <input
+                  className="mono"
+                  key={k}
+                  aria-label={k + " " + (i + 1)}
+                  value={c[k]}
+                  placeholder={k === "args" ? "[1, 2]" : "3"}
+                  onChange={(e) => changeCheck(i, k, e.target.value)}
+                />
+              ))}
+              <select
+                aria-label={"Behavior " + (i + 1)}
+                value={c.kind}
+                onChange={(e) => changeCheck(i, "kind", e.target.value)}
+              >
+                <option value="preserve">Preserve</option>
+                <option value="intent">New behavior</option>
+              </select>
+              <button
+                className="icon"
+                aria-label={"Delete case " + (i + 1)}
+                disabled={data.checks.length <= 2}
+                onClick={() =>
+                  setField(
+                    "checks",
+                    data.checks.filter((_, a) => a !== i),
+                  )
+                }
+              >
+                <Trash2 />
+              </button>
+            </div>
+          ))}
+        </div>
+        <p className="hint">
+          Use JSON values. Preserve checks must pass on the base. New behavior
+          must survive the repair.
+        </p>
+      </section>
+      <div className="row bottom">
+        <div className="actions">
+          <Box />
+          <select
+            aria-label="Reviewer"
+            value={data.mode}
+            onChange={(e) => setField("mode", e.target.value)}
+          >
+            <option value="local">Local reviewer</option>
+            <option value="model" disabled={!config.model}>
+              Model-assisted{!config.model ? " · setup required" : ""}
+            </option>
+          </select>
+        </div>
+        {btn}
+      </div>
+      {data.mode === "model" && (
+        <p>Code and examples will be sent to your configured model endpoint.</p>
+      )}
+      {modal && (
+        <Import
+          close={() => show(false)}
+          load={(s) => set(draft({ ...blank, ...s }))}
+        />
+      )}
+      {error && (
+        <div className="toast" role="alert">
+          {error}
+          <button className="icon" onClick={() => err("")}>
+            <X />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+function Badge({ status }) {
+  return <span className={"badge " + status}>{status}</span>;
+}
+function List({ go }) {
+  const [rows, set] = useState(null),
+    [error, err] = useState("");
+  useEffect(() => {
+    const load = () =>
+      api("reviews")
+        .then(set)
+        .catch((e) => err(e.message));
+    load();
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <>
+      <div className="heading">
+        <div>
+          <h1>Review history</h1>
+          <p>Latest 100 runs saved in this workspace.</p>
+        </div>
+        <button className="primary" onClick={() => go("new")}>
+          <Plus />
+          New review
+        </button>
+      </div>
+      <section className="panel">
+        {error ||
+          (!rows
+            ? "Loading…"
+            : !rows.length
+              ? "Run a review to see its evidence here."
+              : rows.map((r) => (
+                  <button
+                    key={r.id}
+                    className="history"
+                    onClick={() => go("review/" + r.id)}
+                  >
+                    <span>
+                      {r.title}
+                      <small>{new Date(r.created).toLocaleString()}</small>
+                    </span>
+                    <Badge status={r.status} />
+                    <ChevronRight />
+                  </button>
+                )))}
+      </section>
+    </>
+  );
+}
+const showVal = (v) => (v === undefined ? "—" : v.exception || j(v.value));
+function Report({ id, edit }) {
+  const [job, set] = useState(null),
+    [error, err] = useState("");
+  useEffect(() => {
+    let live = true,
+      t;
+    async function load() {
+      try {
+        const r = await api("reviews/" + id);
+        if (live) {
+          set(r);
+          if (r.status === "running") t = setTimeout(load, 450);
+        }
+      } catch (e) {
+        err(e.message);
+      }
+    }
+    load();
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [id]);
+  if (error) return <p>{error}</p>;
+  if (!job || job.status === "running")
+    return (
+      <section className="panel">
+        <h2>
+          <LoaderCircle className="spin" />
+          Review in progress
+        </h2>
+        <p>{job?.stage}</p>
+      </section>
+    );
+  const r = job.report,
+    f = r?.findings[0],
+    last = r?.attempts.at(-1);
+  return (
+    <>
+      <button className="link" onClick={() => edit(job.submission)}>
+        <ArrowLeft />
+        Edit submission
+      </button>
+      <div className="heading">
+        <div>
+          <h1>{job.title}</h1>
+          <p>
+            {job.submission.target} · {job.submission.mode} review{" "}
+            {r && "· " + r.ms + " ms"}
+          </p>
+        </div>
+        {r && (
+          <button onClick={() => download(job, "review-" + id)}>
+            <Download />
+            Audit JSON
+          </button>
+        )}
+      </div>
+      {!r ? (
+        <p role="alert">{job.stage}</p>
+      ) : (
+        <>
+          <section className="panel">
+            <div className="row">
+              <h2>
+                {f ? <CircleCheck /> : <CircleAlert />}
+                {f ? f.summary : "No feedback released"}
+              </h2>
+              <Badge status={r.status} />
+            </div>
+            <p>{r.reason}</p>
+            {r.witnesses && (
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      {[
+                        "Arguments",
+                        "Expected",
+                        "Base",
+                        "Proposed",
+                        "Repair",
+                        "Check",
+                      ].map((k) => (
+                        <th key={k}>{k}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.inputs.map((args, i) => {
+                      const c = r.checks[i],
+                        guard = r.guards.includes(i);
+                      if (!c && !guard) return null;
+                      return (
+                        <tr key={i} className="mono">
+                          <td>{j(args)}</td>
+                          <td>{c ? j(c.expected) : showVal(r.base.rows[i])}</td>
+                          <td>{showVal(r.base.rows[i])}</td>
+                          <td className={r.witnesses.includes(i) ? "fail" : ""}>
+                            {showVal(r.head.rows[i])}
+                          </td>
+                          <td className="pass">
+                            {f ? showVal(last.run.rows[i]) : "—"}
+                          </td>
+                          <td>{c?.kind || "control"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          {f && (
+            <section className="panel">
+              <div className="row">
+                <h2>
+                  <FileCode2 />
+                  Verified repair
+                </h2>
+                <button
+                  className="link"
+                  onClick={() => download({ findings: r.findings }, "feedback")}
+                >
+                  <Download />
+                  Feedback JSON
+                </button>
+              </div>
+              <pre className="diff">
+                {f.patch.split("\n").map((l, i) => (
+                  <div
+                    key={i}
+                    className={
+                      l[0] === "+" ? "insert" : l[0] === "-" ? "remove" : ""
+                    }
+                  >
+                    {l}
+                  </div>
+                ))}
+              </pre>
+              <p>
+                Evidence applies to the listed inputs. Review the full
+                application before merging.
+              </p>
+            </section>
+          )}
+          <section className="panel">
+            <h2>
+              <Terminal />
+              Private audit trail
+            </h2>
+            <p>Proposal · {r.claim}</p>
+            <p>Challenge · {r.challenge}</p>
+            {r.attempts.map((a, i) => (
+              <details key={i}>
+                <summary>
+                  <ChevronRight />
+                  Attempt {i + 1} · {a.source} · {a.reason || "Passed twice"}
+                </summary>
+                <pre className="diff">{a.code}</pre>
+              </details>
+            ))}
+            <details>
+              <summary>
+                <ChevronRight />
+                Revision and test identifiers
+              </summary>
+              <pre className="origin">
+                {[
+                  "Base " + r.base.revision,
+                  "Head " + r.head.revision,
+                  "Checks " + (r.suite || "unavailable"),
+                  "Input " + r.input_hash,
+                ].join("\n")}
+              </pre>
+            </details>
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+function Benchmark() {
+  const [data, set] = useState(),
+    [error, err] = useState("");
+  useEffect(() => {
+    api("benchmark")
+      .then(set)
+      .catch((e) => err(e.message));
+  }, []);
+  if (!data) return <p>{error || "Loading…"}</p>;
+  const pct = (x) => (x == null ? "—" : (100 * x).toFixed(1) + "%");
+  const released = data.rows.filter((r) => r.released),
+    passed = released.filter((r) => r.holdout);
+  return (
+    <>
+      <div className="heading">
+        <div>
+          <h1>Research benchmark</h1>
+          <p>
+            {data.rows.length} labeled examples · {data.mode} reviewer · Python{" "}
+            {data.python}
+          </p>
+        </div>
+        <button onClick={() => download(data, "benchmark")}>
+          <Download />
+          Results
+        </button>
+      </div>
+      <section className="panel">
+        <h2>
+          <ChartNoAxesCombined />
+          Which findings reach the developer?
+        </h2>
+        <p>
+          Each row scores a different decision on the same examples. The bundled
+          synthetic pilot demonstrates the method. It cannot establish
+          real-world accuracy.
+        </p>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                {[
+                  "Decision",
+                  "True alerts",
+                  "False alerts",
+                  "Missed",
+                  "Precision",
+                  "Recall",
+                ].map((k) => (
+                  <th key={k}>{k}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries({
+                candidate: "Initial proposal",
+                debated: "After challenge",
+                head_only: "Proposed revision only",
+                reproduced: "Reproduced",
+                first: "First repair",
+                released: "Final release",
+              }).map(([k, label]) => {
+                let m = data.metrics[k];
+                return (
+                  <tr key={k}>
+                    <td>{label}</td>
+                    <td>{m.tp}</td>
+                    <td>{m.fp}</td>
+                    <td>{m.fn}</td>
+                    <td>{pct(m.precision)}</td>
+                    <td>{pct(m.recall)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p>
+          {passed.length} of {released.length} released repairs passed the
+          held-out examples. Median review took {data.median_ms} ms.
+        </p>
+      </section>
+      <section className="panel">
+        <h2>Case outcomes</h2>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Change</th>
+                <th>Known regression</th>
+                <th>Decision</th>
+                <th>Holdout</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r, i) => (
+                <tr key={i}>
+                  <td>{r.title}</td>
+                  <td>{r.label ? "Yes" : "No"}</td>
+                  <td>
+                    <Badge status={r.status} />
+                  </td>
+                  <td>
+                    {r.holdout === null ? "—" : r.holdout ? "Pass" : "Fail"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+function App() {
+  const [route, setRoute] = useState(location.hash.slice(1) || "new"),
+    [data, set] = useState(),
+    [config, setup] = useState(),
+    [error, err] = useState(""),
+    [help, toggle] = useState(false);
+  const go = (r) => {
+    location.hash = r;
+    window.scrollTo(0, 0);
+  };
+  useEffect(() => {
+    const change = () => {
+      setRoute(location.hash.slice(1) || "new");
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", change);
+    api("config")
+      .then((c) => {
+        setup(c);
+        set(draft(c.examples[0]));
+      })
+      .catch((e) => err(e.message));
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  if (error)
+    return (
+      <main>
+        <form
+          className="panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            sessionStorage.egKey = e.target.key.value;
+            location.reload();
+          }}
+        >
+          <h2>
+            <LockKeyhole />
+            ExecutionGuard
+          </h2>
+          <p>{error}</p>
+          <label>
+            Access token
+            <input name="key" type="password" />
+          </label>
+          <button className="primary">Connect</button>
+        </form>
+      </main>
+    );
+  if (!data) return <main>Loading workspace…</main>;
+  return (
+    <>
+      <header>
+        <div className="nav">
+          <a className="brand" href="#new">
+            <span>
+              <ShieldCheck />
+            </span>
+            ExecutionGuard
+          </a>
+          <nav>
+            {[
+              ["new", "New review", GitCompareArrows],
+              ["history", "History", History],
+              ["benchmark", "Benchmark", ChartNoAxesCombined],
+            ].map(([key, label, Icon]) => (
+              <a
+                key={key}
+                className={
+                  route === key ||
+                  (key === "history" && route.startsWith("review/"))
+                    ? "active"
+                    : ""
+                }
+                href={"#" + key}
+              >
+                <Icon />
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="tools">
+            <div className="status">
+              <i />
+              API online
+            </div>
+            <button
+              className="icon"
+              aria-label="Review guide"
+              title="Review guide"
+              onClick={() => toggle(true)}
+            >
+              <BookOpen />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main>
+        {route === "history" ? (
+          <List go={go} />
+        ) : route === "benchmark" ? (
+          <Benchmark />
+        ) : route.startsWith("review/") ? (
+          <Report
+            key={route}
+            id={route.split("/")[1]}
+            go={go}
+            edit={(c) => {
+              set(draft(c));
+              go("new");
+            }}
+          />
+        ) : (
+          <Compose data={data} set={set} config={config} go={go} />
+        )}
+      </main>
+      {help && (
+        <Dialog title="Review guide" close={() => toggle(false)}>
+          <p>
+            Try the shipping example first. The new premium rule should leave
+            the existing 50-unit threshold intact.
+          </p>
+          <h3>1. Compare a function</h3>
+          <p>
+            Use the same plain Python function name in both editors. Use
+            positional parameters, simple loops and standard arithmetic.
+            Imports, annotations, classes and external dependencies are
+            unsupported.
+          </p>
+          <h3>2. Define the contract</h3>
+          <p>
+            Enter JSON arguments such as [50, false] and an expected return
+            value. Include at least two distinct cases. Mark intended
+            differences as new behavior.
+          </p>
+          <h3>3. Inspect the evidence</h3>
+          <p>
+            Only a preserved case passing on the base and failing on the change
+            can trigger a repair. The repair must pass all checks twice. Other
+            outcomes stay in the audit trail.
+          </p>
+          <p>
+            Local review uses rules. Model mode sends code to the configured
+            provider. The benchmark shows the last saved experiment.
+          </p>
+        </Dialog>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);

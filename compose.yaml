@@ -1,0 +1,25 @@
+services:
+  review:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      EG_TOKEN: ${EG_TOKEN:?Set EG_TOKEN to a private access token of your choice}
+      EG_MODEL:
+      EG_MODEL_URL:
+      EG_MODEL_KEY:
+      EG_REPOS:
+      EG_GITHUB_TOKEN:
+      EG_GITLAB_TOKEN:
+    volumes:
+      - reviews:/data
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    pids_limit: 64
+volumes:
+  reviews:

@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!guard/
+!web/
+!examples/
+!research/
+**/__pycache__/
+web/dist/
+web/node_modules/
+**/.env*
