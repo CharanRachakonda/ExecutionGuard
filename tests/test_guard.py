@@ -21,7 +21,21 @@ from research.cases import cases
 
 
 def example(n=0, **edits):
-    return Change.model_validate({**cases[n]["change"], **edits})
+    return Change.model_validate({**cases[n]["change"], "mode": "local", **edits})
+
+
+def correct():
+    return example().head.replace("> 50", ">= 50")
+
+
+def dialogue():
+    return [
+        {"claims": [{"test": "T1", "claim": "Threshold skipped."}]},
+        {"observation": "Check premium status.", "decision": "disputed"},
+        {"observation": "False on this example.", "decision": "defend"},
+        {"observation": "Threshold matters.", "decision": "support"},
+        {"cases": "[[51,false],[49,false]]"},
+    ]
 
 
 class PipelineTests(unittest.TestCase):
@@ -102,13 +116,7 @@ class PipelineTests(unittest.TestCase):
             self.assertIn("replay", r["reason"])
 
     def test_model_response_cannot_override_criteria(self):
-        replies = [
-            {"claim": "Check cutoff", "candidate": True},
-            {"challenge": "Check both tiers", "survives": True},
-            {"inputs": [[65, True]]},
-            {"code": example().base},
-            {"code": example().head.replace("> 50", ">= 50")},
-        ]
+        replies = [*dialogue(), {"code": example().base}, {"code": correct()}]
 
         def complete(url, headers, timeout, json):
             return httpx.Response(
@@ -121,11 +129,11 @@ class PipelineTests(unittest.TestCase):
 
         with (
             patch.dict(os.environ, EG_MODEL="fixture", EG_MODEL_URL="https://model.invalid"),
-            patch("guard.agents.httpx.post", side_effect=complete),
+            patch("guard.model.httpx.post", side_effect=complete),
         ):
             r = review(example(mode="model"))
         self.assertEqual(r["status"], "verified")
-        self.assertEqual(len(r["usage"]), 5)
+        self.assertEqual(len(r["usage"]), 7)
         self.assertEqual(r["attempts"][0]["failed"], [2])
 
     def test_benchmark(self):
@@ -199,7 +207,16 @@ class ApiTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch.object(api, "DB", tmp + "/test.sqlite"),
-            patch.dict(os.environ, EG_TOKEN="test-only"),
+            patch.dict(
+                os.environ,
+                EG_TOKEN="test-only",
+                EG_MODEL="fixture",
+                EG_MODEL_URL="https://model.invalid",
+            ),
+            patch(
+                "guard.model.Agent.ask",
+                side_effect=[*dialogue(), {"code": correct()}, {"claims": []}],
+            ),
             TestClient(api.app) as client,
         ):
             self.assertEqual(client.get("/api/config").status_code, 401)
@@ -209,7 +226,7 @@ class ApiTests(unittest.TestCase):
                 client.get("/api/config", headers={"sec-fetch-site": "cross-site"}).status_code, 403
             )
             for i in [0, 2]:
-                res = client.post("/api/reviews", json=example(i).model_dump())
+                res = client.post("/api/reviews", json=example(i, mode="model").model_dump())
                 self.assertEqual(res.status_code, 202)
                 url = "/api/reviews/" + res.json()["id"]
                 for _ in range(200):
@@ -221,3 +238,164 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(bool(feedback["findings"]), i == 0)
                 self.assertNotIn("attempts", feedback)
             self.assertEqual(len(client.get("/api/reviews").json()), 2)
+
+
+class TeamTests(unittest.TestCase):
+    def test_primary_model_and_no_fallback(self):
+        c = Change(**cases[0]["change"])
+        self.assertEqual(c.mode, "model")
+        from guard.model import ModelFailure
+
+        with patch.dict(os.environ, EG_MODEL="", EG_MODEL_URL=""):
+            with self.assertRaises(ModelFailure):
+                review(c)
+
+    def test_withdrawal_stops_execution(self):
+        with (
+            patch(
+                "guard.model.Agent.ask",
+                side_effect=dialogue()[:2] + [{"observation": "withdrawn", "decision": "withdraw"}],
+            ),
+            patch("guard.review.execute") as runner,
+        ):
+            r = review(example(mode="model"))
+        runner.assert_not_called()
+        self.assertFalse(r["debated"])
+        self.assertEqual(r["claims"][0]["state"], "withheld")
+
+    def test_refutation_changes_decision(self):
+        messages = dialogue()[:4]
+        messages[1]["decision"] = messages[3]["decision"] = "refute"
+        with patch("guard.model.Agent.ask", side_effect=messages):
+            r = review(example(mode="model"))
+        self.assertFalse(r["findings"])
+        self.assertEqual(r["status"], "withheld")
+
+    def test_separate_claims_and_repair_diagnostics(self):
+        msgs = dialogue()
+        msgs[0]["claims"].append({"test": "T2", "claim": "Another concern"})
+        answers = (
+            msgs[:4]
+            + msgs[1:4]
+            + msgs[4:] * 2
+            + [{"code": "def shipping_fee(: "}, {"code": correct()}]
+        )
+        with patch("guard.model.Agent.ask", side_effect=answers) as call:
+            r = review(example(mode="model"))
+        self.assertEqual([c["state"] for c in r["claims"]], ["verified", "withheld"])
+        self.assertEqual(r["findings"][0]["claim_id"], "C1")
+        self.assertEqual(len(r["findings"]), 1)
+        self.assertTrue(call.call_args.args[1]["previous"][0]["diagnostic"])
+        self.assertTrue(call.call_args_list[2].args[1]["discussion"])
+        self.assertEqual(len(r["claims"][0]["attempts"]), 2)
+
+    def test_multiple_findings(self):
+        msgs = dialogue()
+        msgs[0]["claims"].append({"test": "T2", "claim": "Fee increased"})
+        with patch(
+            "guard.model.Agent.ask",
+            side_effect=msgs[:4] + msgs[1:4] + msgs[4:] * 2 + [{"code": correct()}],
+        ):
+            r = review(example(mode="model", head=example().head.replace("return 5", "return 8")))
+        self.assertEqual([f["claim_id"] for f in r["findings"]], ["C1", "C2"])
+
+    def test_generated_expectations(self):
+        with patch(
+            "guard.model.Agent.ask",
+            side_effect=[{"cases": "[[50,false],[30,false]]"}, *dialogue(), {"code": correct()}],
+        ):
+            r = review(example(mode="model", checks=[], infer=True))
+        self.assertEqual(r["findings"][0]["expectation"], "base-derived")
+
+    def test_refuse_unconfigured_worker(self):
+        with (
+            patch.dict(os.environ, EG_RUNNER_URL="http://runner", EG_RUNNER_KEY="dummy"),
+            patch("httpx.post", side_effect=httpx.ConnectError("offline")),
+            patch("guard.domain.execute_here") as fallback,
+        ):
+            self.assertIn("error", execute(example().head, "shipping_fee", [[50, False]]))
+            fallback.assert_not_called()
+
+    def test_runner_service(self):
+        from guard.runner import app
+
+        with patch.dict(os.environ, EG_RUNNER_KEY="test"), TestClient(app) as client:
+            body = dict(code=example().head, target="shipping_fee", inputs=[[50, False]])
+            self.assertEqual(client.post("/execute", json=body).status_code, 401)
+            run = client.post("/execute", json=body, headers={"Authorization": "Bearer test"})
+            self.assertEqual(run.json()["rows"], [{"value": 5}])
+
+    def test_publish_only_verified_current_diff(self):
+        from guard.reporting import publish
+
+        for provider in ["github", "gitlab"]:
+            c = example(
+                mode="model",
+                source=dict(
+                    provider=provider,
+                    repo="me/demo",
+                    ref="2",
+                    path="pricing.py",
+                    target="shipping_fee",
+                ),
+            )
+            with patch("guard.model.Agent.ask", side_effect=dialogue() + [{"code": correct()}]):
+                r = review(c)
+            with (
+                patch.dict(
+                    os.environ,
+                    EG_PUBLISH_REPOS=provider + "/me/demo",
+                    EG_GITHUB_WRITE_TOKEN="test",
+                    EG_GITLAB_WRITE_TOKEN="test",
+                ),
+                patch("guard.reporting.load") as load,
+                patch("guard.reporting.httpx.post") as post,
+            ):
+                load.return_value = {**c.model_dump(), "head": "changed"}
+                with self.assertRaises(ValueError):
+                    publish(c, r)
+                load.return_value = c.model_dump()
+                with self.assertRaises(ValueError):
+                    publish(c, dict(r, status="withheld"))
+                post.assert_not_called()
+                post.return_value.json.return_value = {"id": 123}
+                self.assertEqual(publish(c, r), "123")
+                self.assertNotIn("Threshold skipped", post.call_args.kwargs["json"]["body"])
+                self.assertIn("shipping_fee", post.call_args.kwargs["json"]["body"])
+
+
+class DeploymentTests(unittest.TestCase):
+    def test_discovery(self):
+        from guard.repository import FileSource, discover
+
+        src = FileSource(provider="github", repo="me/demo", ref="1", path="file.py")
+        suffix = b"\ndef same(x): return x\n"
+        with patch(
+            "guard.repository.revisions",
+            return_value=(
+                example().base.encode() + suffix,
+                example().head.encode() + suffix,
+                "test",
+                "origin",
+            ),
+        ):
+            self.assertEqual(discover(src)["targets"], ["shipping_fee"])
+
+    def test_serverless_rejects_missing_runner(self):
+        from guard.serverless import handler
+
+        with patch.dict(os.environ, EG_RUNNER_KEY=""):
+            with self.assertRaises(ValueError):
+                handler({}, None)
+
+    def test_serverless_withholds_private_data(self):
+        from guard.serverless import handler
+
+        with (
+            patch.dict(os.environ, EG_RUNNER_KEY="service", EG_RUNNER_URL="https://runner.invalid"),
+            patch("guard.model.Agent.ask", return_value={"claims": []}),
+        ):
+            output = handler(example(mode="model").model_dump(), None)
+            self.assertEqual(output["status"], "withheld")
+            self.assertEqual(output["findings"], [])
+            self.assertNotIn("events", output)

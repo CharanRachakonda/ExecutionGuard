@@ -1,10 +1,23 @@
 services:
   review:
     build: .
+    depends_on:
+      - runner
+    networks: [default, sandbox]
     ports:
       - "127.0.0.1:3000:3000"
     environment:
       EG_TOKEN: ${EG_TOKEN:?Set EG_TOKEN to a private access token of your choice}
+      EG_RUNNER_URL: http://runner:9050/execute
+      EG_RUNNER_KEY: ${EG_RUNNER_KEY:?Set a separate EG_RUNNER_KEY in .env}
+      EG_FORMAT:
+      EG_RED_MODEL:
+      EG_BLUE_MODEL:
+      EG_TESTS_MODEL:
+      EG_REPAIR_MODEL:
+      EG_PUBLISH_REPOS:
+      EG_GITHUB_WRITE_TOKEN:
+      EG_GITLAB_WRITE_TOKEN:
       EG_MODEL:
       EG_MODEL_URL:
       EG_MODEL_KEY:
@@ -21,5 +34,19 @@ services:
       - no-new-privileges:true
     mem_limit: 768m
     pids_limit: 64
+  runner:
+    build: .
+    networks: [sandbox]
+    command: ["python","-m","uvicorn","guard.runner:app","--host","0.0.0.0","--port","9050","--no-proxy-headers"]
+    environment:
+      EG_RUNNER_KEY: ${EG_RUNNER_KEY}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 32
+networks:
+  sandbox:
+    internal: true
 volumes:
   reviews:

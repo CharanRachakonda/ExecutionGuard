@@ -1,0 +1,46 @@
+name: Review a selected repository change
+on:
+  workflow_dispatch:
+    inputs:
+      contract:
+        description: "Path to a trusted contract JSON on the default branch"
+        type: string
+        required: true
+      publish:
+        description: "Publish verified feedback to the configured pull or merge request"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - name: Review with trusted service configuration
+        env:
+          CONTRACT: ${{ inputs.contract }}
+          PUBLISH: ${{ inputs.publish }}
+          EG_MODEL: ${{ vars.EG_MODEL }}
+          EG_MODEL_URL: ${{ vars.EG_MODEL_URL }}
+          EG_FORMAT: ${{ vars.EG_FORMAT }}
+          EG_MODEL_KEY: ${{ secrets.EG_MODEL_KEY }}
+          EG_REPOS: ${{ vars.EG_REPOS }}
+          EG_GITHUB_TOKEN: ${{ secrets.EG_GITHUB_TOKEN }}
+          EG_GITLAB_TOKEN: ${{ secrets.EG_GITLAB_TOKEN }}
+          EG_PUBLISH_REPOS: ${{ vars.EG_PUBLISH_REPOS }}
+          EG_GITHUB_WRITE_TOKEN: ${{ inputs.publish && secrets.EG_GITHUB_WRITE_TOKEN || '' }}
+          EG_GITLAB_WRITE_TOKEN: ${{ inputs.publish && secrets.EG_GITLAB_WRITE_TOKEN || '' }}
+        run: |
+          [[ "$CONTRACT" =~ ^(contracts|examples)/[a-zA-Z0-9_-]+\.json$ ]]
+          flags=()
+          if [[ "$PUBLISH" == true ]]; then flags+=(--publish); fi
+          python -m guard.cli "$CONTRACT" "${flags[@]}"

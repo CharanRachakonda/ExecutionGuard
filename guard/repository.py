@@ -13,7 +13,7 @@ from pydantic import Field
 from .domain import Record
 
 
-class Source(Record):
+class FileSource(Record):
     provider: Literal["github", "gitlab"]
     repo: str = Field(
         pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$",
@@ -21,6 +21,9 @@ class Source(Record):
     )
     ref: str = Field(pattern=r"^([1-9][0-9]{0,8}|[a-fA-F0-9]{40})$")
     path: str = Field(pattern=r"^[A-Za-z0-9_./-]+\.py$", max_length=175)
+
+
+class Source(FileSource):
     target: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 
 
@@ -38,7 +41,7 @@ def extract(file, target):
     return ast.get_source_segment(code, fns[0]) + "\n"
 
 
-def load(source):
+def revisions(source):
     gh = source.provider == "github"
     if ".." in source.path or source.path.startswith("/") or (gh and source.repo.count("/") != 1):
         raise ValueError("Invalid repository path.")
@@ -84,12 +87,50 @@ def load(source):
             "/contents/" + source.path if gh else "/repository/files/" + quote(source.path, safe="")
         )
         content = get(path + "?ref=" + sha)["content"]
-        return extract(base64.b64decode(content), source.target)
+        file = base64.b64decode(content)
+        if len(file) > 120000:
+            raise ValueError("Select a smaller file.")
+        return file
+
+    return (
+        read(base),
+        read(head),
+        title.splitlines()[0][:200],
+        f"{source.provider}/{source.repo} {source.path} {base} → {head}",
+    )
+
+
+def discover(source: FileSource):
+    before, after, title, origin = revisions(source)
+
+    def functions(file):
+        text = file.decode("utf-8")
+        return {
+            n.name: ast.get_source_segment(text, n)
+            for n in ast.parse(text).body
+            if isinstance(n, ast.FunctionDef) and not n.decorator_list
+        }
+
+    left, right = functions(before), functions(after)
+    return {
+        "title": title,
+        "origin": origin,
+        "targets": sorted(
+            k
+            for k in left.keys() & right.keys()
+            if left[k] != right[k] and re.fullmatch("[A-Za-z][A-Za-z0-9_]{0,63}", k)
+        ),
+    }
+
+
+def load(source: Source):
+    left, right, title, origin = revisions(source)
 
     return dict(
-        base=read(base),
-        head=read(head),
+        source=source.model_dump(),
+        base=extract(left, source.target),
+        head=extract(right, source.target),
         target=source.target,
-        title=title.splitlines()[0][:200],
-        origin=f"{source.provider}/{source.repo} {source.path} {base} → {head}",
+        title=title,
+        origin=origin,
     )

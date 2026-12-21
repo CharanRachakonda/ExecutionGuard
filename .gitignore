@@ -9,3 +9,9 @@ dist/
 .DS_Store
 
 private-run*.json
+.eg-model/
+*.gguf
+
+lambda-stage-*/
+comparison.json
+!research/comparison.json

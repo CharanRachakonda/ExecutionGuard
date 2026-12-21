@@ -47,7 +47,7 @@ def evaluate(dataset, mode="local"):
                 candidate=r["candidate"],
                 debated=r["debated"],
                 head_only=bool(
-                    "rows" in r["head"]
+                    "rows" in r.get("head", {})
                     and any(
                         t.kind == "preserve" and not matches(r["head"]["rows"][i], t.expected)
                         for i, t in enumerate(c.checks)

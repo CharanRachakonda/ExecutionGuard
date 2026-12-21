@@ -1,0 +1,34 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Private on-demand ExecutionGuard review function
+Parameters:
+  ModelURL:
+    Type: String
+    AllowedPattern: 'https://.+'
+  Model:
+    Type: String
+  ModelKey:
+    Type: String
+    NoEcho: true
+  RunnerURL:
+    Type: String
+    AllowedPattern: 'https://.+'
+  RunnerKey:
+    Type: String
+    NoEcho: true
+Resources:
+  ReviewFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: guard.serverless.handler
+      Runtime: python3.12
+      MemorySize: 512
+      Timeout: 900
+      Environment:
+        Variables:
+          EG_MODEL: !Ref Model
+          EG_MODEL_URL: !Ref ModelURL
+          EG_MODEL_KEY: !Ref ModelKey
+          EG_RUNNER_URL: !Ref RunnerURL
+          EG_RUNNER_KEY: !Ref RunnerKey

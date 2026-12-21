@@ -1,7 +1,9 @@
+import { Team, Timeline, Delivery } from "./team";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ShieldCheck,
+  Network,
   GitCompareArrows,
   History,
   ChartNoAxesCombined,
@@ -19,8 +21,6 @@ import {
   Download,
   CircleCheck,
   FileCode2,
-  Box,
-  LoaderCircle,
   X,
   Terminal,
   LockKeyhole,
@@ -142,6 +142,7 @@ function Import({ close, load }) {
   });
   const [error, err] = useState("");
   const [busy, wait] = useState(false);
+  const [targets, found] = useState([]);
   return (
     <Dialog title="Import from repository" close={close}>
       <p>
@@ -185,6 +186,7 @@ function Import({ close, load }) {
           <label key={k}>
             {l}
             <input
+              list={k === "target" ? "functions" : undefined}
               required
               value={s[k]}
               placeholder={h}
@@ -192,6 +194,48 @@ function Import({ close, load }) {
             />
           </label>
         ))}
+        <datalist id="functions">
+          {targets.map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
+        <button
+          type="button"
+          className="link"
+          disabled={busy}
+          onClick={async () => {
+            wait(true);
+            err("");
+            try {
+              const { target, ...file } = s;
+              const res = await api("functions", file);
+              found(res.targets);
+              if (!res.targets.length)
+                err("No changed functions common to both revisions.");
+              else set({ ...s, target: res.targets[0] });
+            } catch (e) {
+              err(e.message);
+            } finally {
+              wait(false);
+            }
+          }}
+        >
+          Find changed functions
+        </button>
+        {targets.length > 0 && (
+          <div className="tabs">
+            {targets.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={s.target === t}
+                onClick={() => set({ ...s, target: t })}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
           {busy ? "Loading…" : "Import function"}
@@ -213,7 +257,10 @@ const blank = {
 };
 const draft = (c) => ({
   ...c,
-  mode: c.mode || "local",
+  mode: "model",
+  rounds: c.rounds || 2,
+  repair_limit: c.repair_limit || 3,
+  infer: c.infer || false,
   patch: c.patch || "",
   checks: c.checks.map((t) => ({
     args: j(t.args),
@@ -258,7 +305,7 @@ function Compose({ data, set, config, go }) {
   const btn = (
     <button className="primary" disabled={busy} onClick={run}>
       <Play fill="currentColor" />
-      Run review
+      Start review
     </button>
   );
   return (
@@ -266,10 +313,7 @@ function Compose({ data, set, config, go }) {
       <div className="heading">
         <div>
           <h1>New review</h1>
-          <p>
-            Compare Python revisions and verify a repair against your test
-            cases.
-          </p>
+          <p>Debate a change, reproduce each claim and verify the repair.</p>
         </div>
         <div className="actions">
           <div className="samples">
@@ -304,6 +348,7 @@ function Compose({ data, set, config, go }) {
           {btn}
         </div>
       </div>
+      <Team config={config} data={data} change={setField} go={go} />
       <section className="panel source">
         <div className="row">
           <h2>
@@ -415,7 +460,7 @@ function Compose({ data, set, config, go }) {
               <button
                 className="icon"
                 aria-label={"Delete case " + (i + 1)}
-                disabled={data.checks.length <= 2}
+
                 onClick={() =>
                   setField(
                     "checks",
@@ -428,34 +473,31 @@ function Compose({ data, set, config, go }) {
             </div>
           ))}
         </div>
+        <label className="auto">
+          <input
+            type="checkbox"
+            checked={data.infer}
+            onChange={(e) => setField("infer", e.target.checked)}
+          />
+          Generate additional examples and use existing return values as
+          expectations. Enable only for behavior that should stay unchanged.
+        </label>
         <p className="hint">
           Use JSON values. Preserve checks must pass on the base. New behavior
           must survive the repair.
         </p>
       </section>
       <div className="row bottom">
-        <div className="actions">
-          <Box />
-          <select
-            aria-label="Reviewer"
-            value={data.mode}
-            onChange={(e) => setField("mode", e.target.value)}
-          >
-            <option value="local">Local reviewer</option>
-            <option value="model" disabled={!config.model}>
-              Model-assisted{!config.model ? " · setup required" : ""}
-            </option>
-          </select>
-        </div>
+        <p className="hint">
+          Code and examples go to the configured AI endpoint. Verify that you're
+          allowed to share them.
+        </p>
         {btn}
       </div>
-      {data.mode === "model" && (
-        <p>Code and examples will be sent to your configured model endpoint.</p>
-      )}
       {modal && (
         <Import
           close={() => show(false)}
-          load={(s) => set(draft({ ...blank, ...s }))}
+          load={(s) => set(draft({ ...blank, ...s, checks: [] }))}
         />
       )}
       {error && (
@@ -529,7 +571,7 @@ function Report({ id, edit }) {
       t;
     async function load() {
       try {
-        const r = await api("reviews/" + id);
+        const r = await api(id === "demo" ? "demo" : "reviews/" + id);
         if (live) {
           set(r);
           if (r.status === "running") t = setTimeout(load, 450);
@@ -547,13 +589,15 @@ function Report({ id, edit }) {
   if (error) return <p>{error}</p>;
   if (!job || job.status === "running")
     return (
-      <section className="panel">
-        <h2>
-          <LoaderCircle className="spin" />
-          Review in progress
-        </h2>
-        <p>{job?.stage}</p>
-      </section>
+      <>
+        <div className="heading">
+          <div>
+            <h1>{job?.title || "Review in progress"}</h1>
+            <p>Progress is saved. You can return from History.</p>
+          </div>
+        </div>
+        {job && <Timeline job={job} />}
+      </>
     );
   const r = job.report,
     f = r?.findings[0],
@@ -568,7 +612,8 @@ function Report({ id, edit }) {
         <div>
           <h1>{job.title}</h1>
           <p>
-            {job.submission.target} · {job.submission.mode} review{" "}
+            {id === "demo" ? "Recorded run · " : ""}
+            {job.submission.target} · {r?.model || "AI"}{" "}
             {r && "· " + r.ms + " ms"}
           </p>
         </div>
@@ -580,18 +625,37 @@ function Report({ id, edit }) {
         )}
       </div>
       {!r ? (
-        <p role="alert">{job.stage}</p>
+        <>
+          <p role="alert">{job.stage}</p>
+          <Timeline job={job} />
+        </>
       ) : (
         <>
           <section className="panel">
             <div className="row">
               <h2>
                 {f ? <CircleCheck /> : <CircleAlert />}
-                {f ? f.summary : "No feedback released"}
+                {f
+                  ? r.findings.length +
+                    " verified " +
+                    (r.findings.length === 1 ? "finding" : "findings")
+                  : "No feedback released"}
               </h2>
               <Badge status={r.status} />
             </div>
             <p>{r.reason}</p>
+            {r.findings.map((v, i) => (
+              <p key={i}>
+                {v.claim_id} · {v.summary}{" "}
+                {v.expectation === "base-derived"
+                  ? "Based on inferred expectations."
+                  : ""}
+              </p>
+            ))}
+            <Delivery
+              job={job}
+              send={() => api("reviews/" + id + "/publish", {})}
+            />
             {r.witnesses && (
               <div className="scroll">
                 <table>
@@ -667,13 +731,13 @@ function Report({ id, edit }) {
               </p>
             </section>
           )}
+          <Timeline job={job} />
           <section className="panel">
             <h2>
               <Terminal />
-              Private audit trail
+              Repair attempts and revisions
             </h2>
-            <p>Proposal · {r.claim}</p>
-            <p>Challenge · {r.challenge}</p>
+
             {r.attempts.map((a, i) => (
               <details key={i}>
                 <summary>
@@ -690,8 +754,8 @@ function Report({ id, edit }) {
               </summary>
               <pre className="origin">
                 {[
-                  "Base " + r.base.revision,
-                  "Head " + r.head.revision,
+                  "Base " + (r.base?.revision || "unexecuted"),
+                  "Head " + (r.head?.revision || "unexecuted"),
                   "Checks " + (r.suite || "unavailable"),
                   "Input " + r.input_hash,
                 ].join("\n")}
@@ -721,7 +785,7 @@ function Benchmark() {
         <div>
           <h1>Research benchmark</h1>
           <p>
-            {data.rows.length} labeled examples · {data.mode} reviewer · Python{" "}
+            Model comparison and a separate rules baseline · Python{" "}
             {data.python}
           </p>
         </div>
@@ -730,10 +794,56 @@ function Benchmark() {
           Results
         </button>
       </div>
+      {data.comparison && (
+        <section className="panel">
+          <h2>
+            <Network />
+            Model comparison
+          </h2>
+          <p>
+            Recorded with {data.comparison.rows[0].trace.model} on{" "}
+            {data.comparison.rows.length} synthetic changes. These runs
+            demonstrate how each decision differs. They are too small to
+            estimate performance.
+          </p>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Decision</th>
+                  {data.comparison.rows.map((x) => (
+                    <th key={x.title}>{x.title}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  "Single proposal",
+                  "Collaborative review",
+                  "Adversarial debate",
+                  "First verified repair",
+                  "Bounded repair",
+                ].map((label, i) => (
+                  <tr key={i}>
+                    <td>
+                      E{i + 1} · {label}
+                    </td>
+                    {data.comparison.rows.map((x) => (
+                      <td key={x.title}>
+                        {x["E" + (i + 1)] ? "Flagged" : "No alert"}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <section className="panel">
         <h2>
           <ChartNoAxesCombined />
-          Which findings reach the developer?
+          Rules baseline · {data.rows.length} cases
         </h2>
         <p>
           Each row scores a different decision on the same examples. The bundled
@@ -948,8 +1058,8 @@ function App() {
           <h3>2. Define the contract</h3>
           <p>
             Enter JSON arguments such as [50, false] and an expected return
-            value. Include at least two distinct cases. Mark intended
-            differences as new behavior.
+            value. Supply preserved examples or opt in to generated examples.
+            Mark intended differences as new behavior.
           </p>
           <h3>3. Inspect the evidence</h3>
           <p>
@@ -958,8 +1068,9 @@ function App() {
             outcomes stay in the audit trail.
           </p>
           <p>
-            Local review uses rules. Model mode sends code to the configured
-            provider. The benchmark shows the last saved experiment.
+            Review uses separate model roles. Each surviving claim is tested
+            independently. The benchmark distinguishes model runs from the
+            rule-based comparison.
           </p>
         </Dialog>
       )}

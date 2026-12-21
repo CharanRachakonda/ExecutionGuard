@@ -1,0 +1,261 @@
+.team {
+  padding: 18px 24px 22px;
+  border-radius: 13px;
+  background: linear-gradient(108deg, #102338, #193149);
+  color: white;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 12px #15293c10;
+}
+.team h2 {
+  font-size: 16px;
+  color: white;
+}
+.team h2 svg {
+  color: #70e2ca;
+}
+.watch {
+  color: #d9e8f2;
+  background: #ffffff08;
+  border-color: #ffffff26;
+  font-size: 12px;
+  min-height: 32px;
+  padding: 0 11px;
+  font-weight: 485;
+}
+.watch:hover,
+.watch[aria-expanded="true"] {
+  background: #ffffff17;
+}
+.watch svg {
+  width: 15px;
+}
+.pipeline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 21px;
+  gap: 6px;
+}
+.pipeline > svg {
+  color: #587189;
+  width: 14px;
+}
+.member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 605;
+  font-size: 13px;
+  min-width: 0;
+  line-height: 1.3;
+}
+.member > span {
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  background: #dce3fc;
+  color: #41599b;
+}
+.member small {
+  margin-top: 3px;
+  font-weight: 425;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 112px;
+  font-size: 11px;
+}
+.pipeline .member small {
+  color: #b0c4d6;
+}
+.member.red > span {
+  background: #ffe4e1;
+  color: #b43b47;
+}
+.member.blue > span {
+  color: #2957a7;
+  background: #d6e9ff;
+}
+.member.tests > span {
+  color: #713cb2;
+  background: #eae1ff;
+}
+.member.repair > span {
+  color: #925114;
+  background: #ffedcc;
+}
+.member.verifier > span {
+  color: #006152;
+  background: #b5f0df;
+}
+.settings {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 155px 170px auto;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff26;
+  margin-top: 18px;
+  align-items: center;
+}
+.team label,
+.team p {
+  color: #cbdce7;
+}
+.team p {
+  font-size: 13px;
+}
+.auto {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  margin-top: 15px;
+  font-weight: 475;
+  font-size: 13px;
+}
+.auto input {
+  width: 16px;
+  height: 16px;
+  accent-color: #08776a;
+}
+.time {
+  font-size: 12px;
+  color: #67798e;
+}
+.running {
+  display: flex;
+  gap: 10px;
+  padding: 16px;
+  color: #077669;
+  background: #eaf9f4;
+  border-radius: 9px;
+  align-items: center;
+  margin: 15px 0;
+}
+.tabs,
+.claimgrid {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0;
+  flex-wrap: wrap;
+}
+.tabs button {
+  min-height: 32px;
+  font-size: 12px;
+}
+.tabs button[aria-pressed="true"] {
+  background: #e8f7f3;
+  border-color: #95d4c8;
+  color: #086b61;
+}
+.claimgrid > div {
+  background: #f5f8fb;
+  border-radius: 8px;
+  flex: 1;
+  min-width: 200px;
+  padding: 13px 15px;
+  overflow-wrap: anywhere;
+}
+.claimgrid strong {
+  font-size: 13px;
+  font-weight: 620;
+}
+.claimgrid p {
+  font-size: 13px;
+  margin-top: 5px;
+}
+.claimgrid code {
+  color: #436278;
+  margin-left: 10px;
+  font: 12px var(--mono);
+}
+.message {
+  border-top: 1px solid #e3e9ef;
+  display: grid;
+  grid-template-columns: 166px 1fr 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.message time {
+  justify-self: end;
+  color: #78889b;
+  font: 12px var(--mono);
+}
+.delivery {
+  margin-top: 15px;
+}
+@media (max-width: 1090px) {
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  .pipeline > svg {
+    display: none;
+  }
+}
+@media (max-width: 690px) {
+  .team {
+    padding: 15px;
+  }
+  .pipeline {
+    grid-template-columns: 1fr 1fr;
+    gap: 15px 5px;
+  }
+  .pipeline .member small {
+    max-width: 100px;
+  }
+  .member {
+    gap: 7px;
+    font-size: 12px;
+  }
+  .member > span {
+    width: 29px;
+    height: 30px;
+  }
+  .team .actions {
+    flex-wrap: wrap;
+    margin-top: 7px;
+  }
+  .watch {
+    font-size: 11px;
+    padding: 0 7px;
+  }
+  .settings {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .settings p {
+    grid-column: 1/-1;
+  }
+  .message {
+    grid-template-columns: 1fr auto;
+    gap: 5px;
+  }
+  .message > div:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .message time {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .tabs {
+    gap: 5px;
+  }
+  .tabs button {
+    padding: 0 8px;
+  }
+  .auto {
+    line-height: 1.5;
+  }
+  .auto input {
+    flex: none;
+  }
+}

@@ -1,15 +1,12 @@
 FROM node:22-bookworm-slim AS ui
 WORKDIR /ui
-COPY web/package*.json ./
-RUN npm ci --no-fund --no-audit
 COPY web/ .
-RUN npm run build
+RUN npm ci --no-fund --no-audit && npm run build
 
 FROM python:3.12-slim-bookworm
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends libseccomp2 && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && mkdir /data && chown 10001:10001 /data
+RUN apt-get update && apt-get install -y --no-install-recommends libseccomp2 && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir -r requirements.txt && mkdir /data && chown 10001:10001 /data
 COPY --chown=10001:10001 guard/ guard/
 COPY --chown=10001:10001 examples/ examples/
 COPY --chown=10001:10001 research/ research/

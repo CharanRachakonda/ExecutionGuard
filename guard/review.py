@@ -4,6 +4,7 @@ from time import perf_counter
 
 from .agents import discuss, probes, repairs, structure
 from .domain import Change, digest, execute, matches
+from .swarm import Orchestrator
 
 
 def diff(a, b, name):
@@ -18,9 +19,10 @@ def diff(a, b, name):
     )
 
 
-def review(change: Change, progress=lambda stage: None):
+def review(change: Change, progress=lambda stage: None, sink=lambda event: None, policy="debate"):
     started = perf_counter()
     usage, attempts = [], []
+    swarm = Orchestrator(change, usage, sink, policy) if change.mode == "model" else None
     phases = {}
     last = started
 
@@ -47,6 +49,8 @@ def review(change: Change, progress=lambda stage: None):
     )
 
     def finish(status, reason):
+        if swarm:
+            swarm.complete(result, status, reason)
         stage("Decision")
         return dict(
             result,
@@ -55,17 +59,37 @@ def review(change: Change, progress=lambda stage: None):
             ms=round(1000 * (perf_counter() - started)),
         )
 
-    candidate, survives, claim, challenge, extra = discuss(change, usage)
-    result.update(
-        candidate=candidate,
-        debated=candidate and survives,
-        claim=claim,
-        challenge=challenge,
-    )
-    stage("Debate")
-    checks = change.checks
+    if swarm:
+        swarm.emit("submitted", "orchestrator", "Assigned the change to the review team.")
+        active = swarm.prepare()
+        result.update(
+            candidate=bool(swarm.claims),
+            debated=bool(active),
+            claim=" ".join(c.hypothesis for c in swarm.claims),
+            challenge=" ".join(c.reason for c in swarm.claims),
+            policy=policy,
+        )
+        stage("Debate")
+        checks = swarm.checks
+        if not active:
+            result.update(checks=[c.model_dump() for c in checks], inputs=[c.args for c in checks])
+            return finish("withheld", "No testable claim survived review.")
+        extra = list(swarm.design(active))
+    else:
+        candidate, survives, claim, challenge, extra = discuss(change, usage)
+        result.update(
+            candidate=candidate, debated=candidate and survives, claim=claim, challenge=challenge
+        )
+        checks = change.checks
+        stage("Baseline")
     n = len(checks)
     inputs = [c.args for c in checks] + list(probes(checks, extra))
+    if swarm:
+        swarm.emit(
+            "verifying",
+            "sandbox",
+            f"Running {len(inputs)} inputs against base and proposed revisions.",
+        )
     stage("Test design")
     base = execute(change.base, change.target, inputs)
     head = execute(change.head, change.target, inputs)
@@ -78,7 +102,7 @@ def review(change: Change, progress=lambda stage: None):
         return finish(
             "inconclusive", "A name could not be resolved. Supply a self-contained function."
         )
-    # Only developer-supplied preserve checks can establish a new regression.
+    # Only focused preserved examples may establish a new regression.
     failed = [
         i
         for i, c in enumerate(checks)
@@ -86,6 +110,9 @@ def review(change: Change, progress=lambda stage: None):
         and matches(before[i], c.expected)
         and not matches(after[i], c.expected)
     ]
+    if swarm:
+        swarm.mark(failed)
+        failed = [i for i in failed if any(c.index == i for c in active)]
     invalid = [
         i
         for i, c in enumerate(checks)
@@ -130,7 +157,12 @@ def review(change: Change, progress=lambda stage: None):
             return finish("inconclusive", f"The {label} observations changed during replay.")
     stage("Reproduction")
     seen = {digest(change.head)}
-    for code, source in repairs(change, attempts, usage):
+    suggestions = (
+        swarm.patches(attempts, failed, after) if swarm else repairs(change, attempts, usage)
+    )
+    for code, source in suggestions:
+        if swarm and digest(code) in seen:
+            swarm.emit("duplicate", "verifier", "Duplicate patch rejected.")
         if digest(code) in seen or len(code) > 8000:
             continue
         seen.add(digest(code))
@@ -155,6 +187,16 @@ def review(change: Change, progress=lambda stage: None):
                 suite=signature,
             )
         )
+        attempts[-1]["details"] = [
+            dict(args=inputs[i], expected=suite[i], actual=run["rows"][i]) for i in bad[:6]
+        ]
+        if swarm:
+            swarm.emit(
+                "rejected" if reason else "replay",
+                "verifier",
+                reason or "All checks passed. Replaying independently.",
+                round_no=len(attempts),
+            )
         stage(f"Attempt {len(attempts)}")
         if not reason:
             # Rebuild independently before releasing a recommendation.
@@ -183,6 +225,21 @@ def review(change: Change, progress=lambda stage: None):
                     suite=signature,
                 )
             ]
+            if swarm:
+                shared = result["findings"][0]
+                result["findings"] = [
+                    dict(
+                        shared,
+                        claim_id=c.id,
+                        summary=f"{change.target} violated preserved example T{c.index + 1}.",
+                        evidence=[evidence[failed.index(c.index)]],
+                        expectation="base-derived"
+                        if c.index >= len(change.checks)
+                        else "developer",
+                    )
+                    for c in active
+                    if c.index in failed
+                ]
             return finish("verified", f"Repair passed all {len(suite)} checks twice.")
         if len(attempts) >= 6:
             break

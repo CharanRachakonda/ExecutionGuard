@@ -27,9 +27,25 @@ A preserved example must pass on the base and fail on the submitted revision. Fr
 
 For the shipping example the three observations for a basket of 50 without premium membership are 0, 5 and 0. Reverting the entire change also restores 0. A premium basket of 30 exposes that mistake because the intended new result is 0 and the old code charges 5.
 
-## Measured teaching pilot
+## Recorded model experiment
 
-The bundled experiment uses 16 small hand-authored Python changes, split evenly between known regressions and negatives. Every change has one binary label. The initial local rule flags all text changes. The challenge checks structural differences. These are deliberately simple diagnostic baselines. No CodeAgent run or live LLM experiment is represented here.
+The upgraded service ran [a real Qwen2.5-Coder review](live.json) using llama.cpp b6500 and Q4_K_M weights. Different prompts instantiate four roles on one shared model. Two claims entered a two-round exchange. One reproduced and its model-generated repair passed ten checks on two runs. The other failed to reproduce. The run took 100.837 seconds on the test CPU. The agents sometimes repeated observations or misstated a condition. This is why only measured example outcomes appear in published findings.
+
+The separate [comparison trace](comparison.json) uses [two labeled examples](smoke.json). Run it with `python -m research.compare --dataset research/smoke.json --output comparison.json` and the model configuration in the README. The table describes decisions from that run. A flag means a change-level hypothesis for E1 through E3 and eligibility for verified feedback for E4 and E5.
+
+| Decision | Shipping regression | Cosmetic change |
+|---|---|---|
+| E1 initial Red proposal | Flag | No alert |
+| E2 separately run collaborative review | No alert | No alert |
+| E3 multi-round debate | Flag | No alert |
+| E4 execution with first distinct repair | Flag | No alert |
+| E5 execution with bounded repair | Flag | No alert |
+
+E1 and E3 use the same proposals. E2 runs an independent proposal and one cooperative assessment with the same model. E4 and E5 use the same execution trace and exclude supplied patches. Neither case required a second repair, so this pilot cannot estimate the benefit of retries. The shipping repair passed the separate holdout. The small convenience sample, shared model, different call budgets and example-based labels preclude performance or novelty claims. Measure correctness at claim level as well as change level on a substantially larger independently labeled study.
+
+## Measured rules baseline
+
+The separate deterministic baseline uses 16 small hand-authored Python changes, split evenly between known regressions and negatives. Every change has one binary label. The initial local rule flags all text changes. The challenge checks structural differences. These are deliberately simple diagnostic baselines. No CodeAgent run or live LLM experiment is represented here.
 
 | Decision rule | True alerts | False alerts | Missed regressions | Precision | Recall |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +56,7 @@ The bundled experiment uses 16 small hand-authored Python changes, split evenly 
 | Accept first repair only | 1 | 0 | 7 | 100% | 12.5% |
 | Accept after bounded repair | 6 | 0 | 2 | 100% | 75.0% |
 
-Each row is an alternative decision rule. The debate result is recorded separately and cannot veto a developer test. The first-repair row uses the first distinct candidate from the same trace. Precision concerns the presence of a genuine regression on the change. It does not measure the semantic correctness of its patch.
+Each row is an alternative decision rule. The rules baseline checks structural differences separately. The AI workflow above allows withdrawal and repeated refutation to withhold a candidate. The first-repair row uses the first distinct candidate from the same trace. Precision concerns the presence of a genuine regression on the change. It does not measure the semantic correctness of its patch.
 
 - Checking the base prevented one false accusation about existing whitespace behavior.
 - One case-sensitive regression escaped the supplied lowercase examples.
@@ -51,7 +67,7 @@ These examples were written alongside the implementation, include deliberately c
 
 ## Reproduction and next experiment
 
-Run `python -m research.benchmark` from the project root. The dashboard reads [results.json](results.json). [cases.py](cases.py) contains the examples and hidden checks. The harness rejects overlap between review inputs and held-out inputs. Labels and held-out expectations never go to the reviewer. To try another labeled JSON array use `python -m research.benchmark --dataset my-cases.json --output my-results.json`. Each element needs a change in the example format, a Boolean label and a nonempty holdout array containing args and expected. Add `--model` only when the configured service is authorized. Preserve each run separately.
+Run `python -m research.benchmark` from the project root. The dashboard reads [results.json](results.json). [cases.py](cases.py) contains the examples and hidden checks. The harness rejects overlap between review inputs and held-out inputs. Labels and held-out expectations never go to the reviewer. To try another labeled JSON array use `python -m research.benchmark --dataset my-cases.json --output my-results.json`. Each element needs a change in the example format, a Boolean label and a nonempty holdout array containing args and expected. Use the separate research.compare command for E1–E5 with an authorized model endpoint. Preserve each run separately.
 
 1. Pre-register what counts as a newly introduced regression, an accurate comment and a correct patch. Select real, licensed, non-security changes with reproducible inputs. Split by repository and time. Include intended changes and pre-existing defects as negatives. Track unsupported and unexecutable changes in the denominator.
 2. Have two independent reviewers label cases before viewing system outputs. Resolve disagreements and report agreement. Freeze developer expectations and a separate maintainer test set. Prevent leakage from reference fixes and future commits.

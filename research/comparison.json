@@ -1,0 +1,967 @@
+{
+  "dataset_hash": "8685c1c4a667a395ad682d677f81ab7103bd01c98b56e4af22ebe9cc8a11193a",
+  "rows": [
+    {
+      "title": "Add free shipping for premium members",
+      "label": true,
+      "E1": true,
+      "E2": false,
+      "E3": true,
+      "E4": true,
+      "E5": true,
+      "holdout": true,
+      "trace": {
+        "title": "Add free shipping for premium members",
+        "target": "shipping_fee",
+        "origin": "Editor",
+        "mode": "model",
+        "model": "qwen2.5-coder",
+        "input_hash": "0fc52867e60692c3a36a16ca32bbb018c31afc8fcec977d5951d5ce91b590021",
+        "changes": "--- a/shipping_fee.py\n+++ b/shipping_fee.py\n@@ -1,4 +1,6 @@\n def shipping_fee(total, premium):\n-    if total >= 50:\n+    if premium:\n+        return 0\n+    if total > 50:\n         return 0\n     return 5",
+        "attempts": [
+          {
+            "code": "def shipping_fee(total, premium):\n    if premium:\n        return 0\n    if total >= 50:\n        return 0\n    return 5\n",
+            "source": "Repair agent",
+            "run": {
+              "rows": [
+                {
+                  "value": 0
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 0
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 0
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 0
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 0
+                }
+              ],
+              "revision": "2ea6d393dac200e245c4e2a2fc5e17cefd36d8f4663d1e7e3d1157c3e8c2b4c7",
+              "ms": 41
+            },
+            "failed": [],
+            "reason": "",
+            "suite": "ff0f03827765ce3300d712201c1d2283dbdac87cd51d0515fa5bc77f15fda83b",
+            "details": [],
+            "replay": {
+              "rows": [
+                {
+                  "value": 0
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 0
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 0
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 0
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 5
+                },
+                {
+                  "value": 0
+                }
+              ],
+              "revision": "2ea6d393dac200e245c4e2a2fc5e17cefd36d8f4663d1e7e3d1157c3e8c2b4c7",
+              "ms": 24
+            }
+          }
+        ],
+        "usage": [
+          {
+            "role": "red",
+            "model": "qwen2.5-coder",
+            "ms": 13491,
+            "tokens": 463
+          },
+          {
+            "role": "blue",
+            "model": "qwen2.5-coder",
+            "ms": 8802,
+            "tokens": 399
+          },
+          {
+            "role": "red",
+            "model": "qwen2.5-coder",
+            "ms": 10481,
+            "tokens": 421
+          },
+          {
+            "role": "blue",
+            "model": "qwen2.5-coder",
+            "ms": 12221,
+            "tokens": 486
+          },
+          {
+            "role": "blue",
+            "model": "qwen2.5-coder",
+            "ms": 5250,
+            "tokens": 397
+          },
+          {
+            "role": "red",
+            "model": "qwen2.5-coder",
+            "ms": 14493,
+            "tokens": 417
+          },
+          {
+            "role": "blue",
+            "model": "qwen2.5-coder",
+            "ms": 9167,
+            "tokens": 480
+          },
+          {
+            "role": "tests",
+            "model": "qwen2.5-coder",
+            "ms": 13703,
+            "tokens": 483
+          },
+          {
+            "role": "tests",
+            "model": "qwen2.5-coder",
+            "ms": 6443,
+            "tokens": 477
+          },
+          {
+            "role": "repair",
+            "model": "qwen2.5-coder",
+            "ms": 9481,
+            "tokens": 405
+          }
+        ],
+        "phases_ms": {
+          "Debate": 73907,
+          "Test design": 20147,
+          "Execution": 86,
+          "Reproduction": 55,
+          "Attempt 1": 9523,
+          "Decision": 24
+        },
+        "findings": [
+          {
+            "summary": "shipping_fee violated preserved example T1.",
+            "evidence": [
+              {
+                "args": [
+                  50,
+                  false
+                ],
+                "expected": 0,
+                "base": {
+                  "value": 0
+                },
+                "head": {
+                  "value": 5
+                },
+                "fixed": {
+                  "value": 0
+                }
+              }
+            ],
+            "patch": "--- a/shipping_fee.py\n+++ b/shipping_fee.py\n@@ -1,6 +1,6 @@\n def shipping_fee(total, premium):\n     if premium:\n         return 0\n-    if total > 50:\n+    if total >= 50:\n         return 0\n     return 5",
+            "code": "def shipping_fee(total, premium):\n    if premium:\n        return 0\n    if total >= 50:\n        return 0\n    return 5\n",
+            "revisions": [
+              "e0ca2b89cf751129171fff74cd1d94619e555e8087c2b404d649cac3618b2eb9",
+              "cc0f2288378b45ca44cec3098e6bbce33078cedeb4199fbef349f528efa2308f",
+              "2ea6d393dac200e245c4e2a2fc5e17cefd36d8f4663d1e7e3d1157c3e8c2b4c7"
+            ],
+            "suite": "ff0f03827765ce3300d712201c1d2283dbdac87cd51d0515fa5bc77f15fda83b",
+            "claim_id": "C1",
+            "expectation": "developer"
+          }
+        ],
+        "reproduced": true,
+        "candidate": true,
+        "debated": true,
+        "claim": "The function should return 0 for total >= 50 and premium is False. The function should return 5 for total > 50 and premium is False.",
+        "challenge": "Execution will resolve the surviving claim. Execution will resolve the surviving claim.",
+        "policy": "debate",
+        "base": {
+          "rows": [
+            {
+              "value": 0
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 0
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 0
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 5
+            }
+          ],
+          "revision": "e0ca2b89cf751129171fff74cd1d94619e555e8087c2b404d649cac3618b2eb9",
+          "ms": 41,
+          "replay_ms": 26
+        },
+        "head": {
+          "rows": [
+            {
+              "value": 5
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 0
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 0
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 0
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 5
+            },
+            {
+              "value": 0
+            }
+          ],
+          "revision": "cc0f2288378b45ca44cec3098e6bbce33078cedeb4199fbef349f528efa2308f",
+          "ms": 44,
+          "replay_ms": 29
+        },
+        "inputs": [
+          [
+            50,
+            false
+          ],
+          [
+            30,
+            false
+          ],
+          [
+            30,
+            true
+          ],
+          [
+            49,
+            false
+          ],
+          [
+            51,
+            false
+          ],
+          [
+            0,
+            false
+          ],
+          [
+            1,
+            false
+          ],
+          [
+            50,
+            true
+          ],
+          [
+            29,
+            false
+          ],
+          [
+            31,
+            false
+          ],
+          [
+            29,
+            true
+          ]
+        ],
+        "checks": [
+          {
+            "args": [
+              50,
+              false
+            ],
+            "expected": 0,
+            "kind": "preserve"
+          },
+          {
+            "args": [
+              30,
+              false
+            ],
+            "expected": 5,
+            "kind": "preserve"
+          },
+          {
+            "args": [
+              30,
+              true
+            ],
+            "expected": 0,
+            "kind": "intent"
+          }
+        ],
+        "witnesses": [
+          0
+        ],
+        "invalid": [],
+        "guards": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "suite": "ff0f03827765ce3300d712201c1d2283dbdac87cd51d0515fa5bc77f15fda83b",
+        "events": [
+          {
+            "kind": "submitted",
+            "role": "orchestrator",
+            "text": "Assigned the change to the review team.",
+            "claim": null,
+            "round": null,
+            "elapsed_ms": 0
+          },
+          {
+            "kind": "thinking",
+            "role": "red",
+            "text": "List up to four distinct preserved examples likely to fail in proposed code. Pick by test ID. For each state the changed condition and expected result in one sentence. If none, return an empty claims list.",
+            "claim": null,
+            "round": null,
+            "elapsed_ms": 0
+          },
+          {
+            "kind": "proposed",
+            "role": "red",
+            "text": "The function should return 0 for total >= 50 and premium is False.",
+            "claim": "C1",
+            "round": 1,
+            "elapsed_ms": 13491
+          },
+          {
+            "kind": "proposed",
+            "role": "red",
+            "text": "The function should return 5 for total > 50 and premium is False.",
+            "claim": "C2",
+            "round": 1,
+            "elapsed_ms": 13491
+          },
+          {
+            "kind": "thinking",
+            "role": "blue",
+            "text": "Check the exact focused input. State whether an existing guard prevents the reported behavior. Use refute only for a concrete contradiction, support for a plausible regression, disputed if uncertain. Give one sentence.",
+            "claim": "C1",
+            "round": 1,
+            "elapsed_ms": 13491
+          },
+          {
+            "kind": "response",
+            "role": "blue",
+            "text": "disputed \u00b7 The proposed function does not return 0 for total >= 50 and premium is False as expected.",
+            "claim": "C1",
+            "round": 1,
+            "elapsed_ms": 22293
+          },
+          {
+            "kind": "thinking",
+            "role": "red",
+            "text": "Respond directly to Blue's latest objection using the fixed focus input. Defend or withdraw the claim. Give one sentence.",
+            "claim": "C1",
+            "round": 2,
+            "elapsed_ms": 22293
+          },
+          {
+            "kind": "response",
+            "role": "red",
+            "text": "defend \u00b7 The proposed function does not return 0 for total >= 50 and premium is False as expected.",
+            "claim": "C1",
+            "round": 2,
+            "elapsed_ms": 32775
+          },
+          {
+            "kind": "thinking",
+            "role": "blue",
+            "text": "Check the exact focused input. State whether an existing guard prevents the reported behavior. Use refute only for a concrete contradiction, support for a plausible regression, disputed if uncertain. Give one sentence.",
+            "claim": "C1",
+            "round": 2,
+            "elapsed_ms": 32775
+          },
+          {
+            "kind": "response",
+            "role": "blue",
+            "text": "disputed \u00b7 The proposed function does not return 0 for total >= 50 and premium is False as expected.",
+            "claim": "C1",
+            "round": 2,
+            "elapsed_ms": 44996
+          },
+          {
+            "kind": "testable",
+            "role": "orchestrator",
+            "text": "Execution will resolve the surviving claim.",
+            "claim": "C1",
+            "round": null,
+            "elapsed_ms": 44996
+          },
+          {
+            "kind": "thinking",
+            "role": "blue",
+            "text": "Check the exact focused input. State whether an existing guard prevents the reported behavior. Use refute only for a concrete contradiction, support for a plausible regression, disputed if uncertain. Give one sentence.",
+            "claim": "C2",
+            "round": 1,
+            "elapsed_ms": 44996
+          },
+          {
+            "kind": "response",
+            "role": "blue",
+            "text": "disputed \u00b7 The proposed function does not return 5 for total > 50 and premium is False.",
+            "claim": "C2",
+            "round": 1,
+            "elapsed_ms": 50246
+          },
+          {
+            "kind": "thinking",
+            "role": "red",
+            "text": "Respond directly to Blue's latest objection using the fixed focus input. Defend or withdraw the claim. Give one sentence.",
+            "claim": "C2",
+            "round": 2,
+            "elapsed_ms": 50246
+          },
+          {
+            "kind": "response",
+            "role": "red",
+            "text": "defend \u00b7 The proposed function does not return 5 for total > 50 and premium is False.",
+            "claim": "C2",
+            "round": 2,
+            "elapsed_ms": 64739
+          },
+          {
+            "kind": "thinking",
+            "role": "blue",
+            "text": "Check the exact focused input. State whether an existing guard prevents the reported behavior. Use refute only for a concrete contradiction, support for a plausible regression, disputed if uncertain. Give one sentence.",
+            "claim": "C2",
+            "round": 2,
+            "elapsed_ms": 64739
+          },
+          {
+            "kind": "response",
+            "role": "blue",
+            "text": "disputed \u00b7 The proposed function does not return 5 for total > 50 and premium is False.",
+            "claim": "C2",
+            "round": 2,
+            "elapsed_ms": 73907
+          },
+          {
+            "kind": "testable",
+            "role": "orchestrator",
+            "text": "Execution will resolve the surviving claim.",
+            "claim": "C2",
+            "round": null,
+            "elapsed_ms": 73907
+          },
+          {
+            "kind": "thinking",
+            "role": "tests",
+            "text": "Return cases as a string containing a JSON array of nearby control argument lists with the same types and arity as focus. Change one argument at a time. Use the debate to choose boundary inputs.",
+            "claim": "C1",
+            "round": null,
+            "elapsed_ms": 73907
+          },
+          {
+            "kind": "designed",
+            "role": "tests",
+            "text": "Focus [50, false] \u00b7 proposed controls [[30, false], [30, true]]",
+            "claim": "C1",
+            "round": null,
+            "elapsed_ms": 87610
+          },
+          {
+            "kind": "thinking",
+            "role": "tests",
+            "text": "Return cases as a string containing a JSON array of nearby control argument lists with the same types and arity as focus. Change one argument at a time. Use the debate to choose boundary inputs.",
+            "claim": "C2",
+            "round": null,
+            "elapsed_ms": 87611
+          },
+          {
+            "kind": "designed",
+            "role": "tests",
+            "text": "Focus [30, false] \u00b7 proposed controls [[50, false], [30, true]]",
+            "claim": "C2",
+            "round": null,
+            "elapsed_ms": 94054
+          },
+          {
+            "kind": "verifying",
+            "role": "sandbox",
+            "text": "Running 11 inputs against base and proposed revisions.",
+            "claim": null,
+            "round": null,
+            "elapsed_ms": 94054
+          },
+          {
+            "kind": "reproduced",
+            "role": "orchestrator",
+            "text": "Pass on base and failure on proposed code.",
+            "claim": "C1",
+            "round": null,
+            "elapsed_ms": 94140
+          },
+          {
+            "kind": "withheld",
+            "role": "orchestrator",
+            "text": "Claim did not reproduce on its own input.",
+            "claim": "C2",
+            "round": null,
+            "elapsed_ms": 94140
+          },
+          {
+            "kind": "thinking",
+            "role": "repair",
+            "text": "Make the smallest correction to proposed. Satisfy all expected outputs and retain new functionality. Return only a plain function in code. No Markdown, imports, decorators, annotations or defaults.",
+            "claim": null,
+            "round": 1,
+            "elapsed_ms": 94195
+          },
+          {
+            "kind": "replay",
+            "role": "verifier",
+            "text": "All checks passed. Replaying independently.",
+            "claim": null,
+            "round": 1,
+            "elapsed_ms": 103718
+          },
+          {
+            "kind": "verified",
+            "role": "orchestrator",
+            "text": "Repair passed all 10 checks twice.",
+            "claim": "C1",
+            "round": null,
+            "elapsed_ms": 103742
+          },
+          {
+            "kind": "verified",
+            "role": "verifier",
+            "text": "Repair passed all 10 checks twice.",
+            "claim": null,
+            "round": null,
+            "elapsed_ms": 103742
+          }
+        ],
+        "claims": [
+          {
+            "id": "C1",
+            "index": 0,
+            "hypothesis": "The function should return 0 for total >= 50 and premium is False.",
+            "state": "verified",
+            "turns": [
+              {
+                "role": "blue",
+                "round": 1,
+                "observation": "The proposed function does not return 0 for total >= 50 and premium is False as expected.",
+                "decision": "disputed"
+              },
+              {
+                "role": "red",
+                "round": 2,
+                "observation": "The proposed function does not return 0 for total >= 50 and premium is False as expected.",
+                "decision": "defend"
+              },
+              {
+                "role": "blue",
+                "round": 2,
+                "observation": "The proposed function does not return 0 for total >= 50 and premium is False as expected.",
+                "decision": "disputed"
+              }
+            ],
+            "controls": [
+              [
+                30,
+                false
+              ],
+              [
+                30,
+                true
+              ]
+            ],
+            "reason": "Repair passed all 10 checks twice.",
+            "attempts": [
+              "2ea6d393dac200e245c4e2a2fc5e17cefd36d8f4663d1e7e3d1157c3e8c2b4c7"
+            ]
+          },
+          {
+            "id": "C2",
+            "index": 1,
+            "hypothesis": "The function should return 5 for total > 50 and premium is False.",
+            "state": "withheld",
+            "turns": [
+              {
+                "role": "blue",
+                "round": 1,
+                "observation": "The proposed function does not return 5 for total > 50 and premium is False.",
+                "decision": "disputed"
+              },
+              {
+                "role": "red",
+                "round": 2,
+                "observation": "The proposed function does not return 5 for total > 50 and premium is False.",
+                "decision": "defend"
+              },
+              {
+                "role": "blue",
+                "round": 2,
+                "observation": "The proposed function does not return 5 for total > 50 and premium is False.",
+                "decision": "disputed"
+              }
+            ],
+            "controls": [
+              [
+                50,
+                false
+              ],
+              [
+                30,
+                true
+              ]
+            ],
+            "reason": "Claim did not reproduce on its own input.",
+            "attempts": []
+          }
+        ],
+        "status": "verified",
+        "reason": "Repair passed all 10 checks twice.",
+        "ms": 103742
+      },
+      "collaboration": [
+        {
+          "kind": "thinking",
+          "role": "red",
+          "text": "List up to four distinct preserved examples likely to fail in proposed code. Pick by test ID. For each state the changed condition and expected result in one sentence. If none, return an empty claims list.",
+          "claim": null,
+          "round": null,
+          "elapsed_ms": 0
+        },
+        {
+          "kind": "proposed",
+          "role": "red",
+          "text": "The function should return 0 for total >= 50 and premium is False.",
+          "claim": "C1",
+          "round": 1,
+          "elapsed_ms": 12716
+        },
+        {
+          "kind": "proposed",
+          "role": "red",
+          "text": "The function should return 5 for total > 50 and premium is False.",
+          "claim": "C2",
+          "round": 1,
+          "elapsed_ms": 12716
+        },
+        {
+          "kind": "thinking",
+          "role": "blue",
+          "text": "Assess the proposed issue jointly. Keep it if it is a plausible regression.",
+          "claim": "C1",
+          "round": 1,
+          "elapsed_ms": 12716
+        },
+        {
+          "kind": "response",
+          "role": "blue",
+          "text": "The proposed function does not return 0 for total >= 50 and premium is False.",
+          "claim": "C1",
+          "round": 1,
+          "elapsed_ms": 20216
+        },
+        {
+          "kind": "withheld",
+          "role": "orchestrator",
+          "text": "The proposed function does not return 0 for total >= 50 and premium is False.",
+          "claim": "C1",
+          "round": null,
+          "elapsed_ms": 20216
+        },
+        {
+          "kind": "thinking",
+          "role": "blue",
+          "text": "Assess the proposed issue jointly. Keep it if it is a plausible regression.",
+          "claim": "C2",
+          "round": 1,
+          "elapsed_ms": 20216
+        },
+        {
+          "kind": "response",
+          "role": "blue",
+          "text": "The proposed function does not return 5 for total > 50 and premium is False as expected.",
+          "claim": "C2",
+          "round": 1,
+          "elapsed_ms": 23476
+        },
+        {
+          "kind": "withheld",
+          "role": "orchestrator",
+          "text": "The proposed function does not return 5 for total > 50 and premium is False as expected.",
+          "claim": "C2",
+          "round": null,
+          "elapsed_ms": 23476
+        }
+      ],
+      "collaboration_usage": [
+        {
+          "role": "red",
+          "model": "qwen2.5-coder",
+          "ms": 12716,
+          "tokens": 463
+        },
+        {
+          "role": "blue",
+          "model": "qwen2.5-coder",
+          "ms": 7500,
+          "tokens": 365
+        },
+        {
+          "role": "blue",
+          "model": "qwen2.5-coder",
+          "ms": 3260,
+          "tokens": 367
+        }
+      ]
+    },
+    {
+      "title": "Normalize whitespace",
+      "label": false,
+      "E1": false,
+      "E2": false,
+      "E3": false,
+      "E4": false,
+      "E5": false,
+      "holdout": null,
+      "trace": {
+        "title": "Normalize whitespace",
+        "target": "label",
+        "origin": "Editor",
+        "mode": "model",
+        "model": "qwen2.5-coder",
+        "input_hash": "5dd5b29ef69915590a351f4394af233a7645f026e784e95c74ef2e5bc5576564",
+        "changes": "--- a/label.py\n+++ b/label.py\n@@ -1,2 +1,2 @@\n def label(x):\n-    return x.strip()\n+    return x.strip()  # normalize",
+        "attempts": [],
+        "usage": [
+          {
+            "role": "red",
+            "model": "qwen2.5-coder",
+            "ms": 379,
+            "tokens": 273
+          }
+        ],
+        "phases_ms": {
+          "Debate": 380,
+          "Decision": 0
+        },
+        "findings": [],
+        "reproduced": false,
+        "candidate": false,
+        "debated": false,
+        "claim": "",
+        "challenge": "",
+        "policy": "debate",
+        "checks": [
+          {
+            "args": [
+              " hi "
+            ],
+            "expected": "hi",
+            "kind": "preserve"
+          },
+          {
+            "args": [
+              ""
+            ],
+            "expected": "",
+            "kind": "preserve"
+          }
+        ],
+        "inputs": [
+          [
+            " hi "
+          ],
+          [
+            ""
+          ]
+        ],
+        "events": [
+          {
+            "kind": "submitted",
+            "role": "orchestrator",
+            "text": "Assigned the change to the review team.",
+            "claim": null,
+            "round": null,
+            "elapsed_ms": 0
+          },
+          {
+            "kind": "thinking",
+            "role": "red",
+            "text": "List up to four distinct preserved examples likely to fail in proposed code. Pick by test ID. For each state the changed condition and expected result in one sentence. If none, return an empty claims list.",
+            "claim": null,
+            "round": null,
+            "elapsed_ms": 0
+          },
+          {
+            "kind": "withheld",
+            "role": "red",
+            "text": "No candidate was proposed.",
+            "claim": null,
+            "round": null,
+            "elapsed_ms": 380
+          },
+          {
+            "kind": "withheld",
+            "role": "verifier",
+            "text": "No testable claim survived review.",
+            "claim": null,
+            "round": null,
+            "elapsed_ms": 380
+          }
+        ],
+        "claims": [],
+        "status": "withheld",
+        "reason": "No testable claim survived review.",
+        "ms": 380
+      },
+      "collaboration": [
+        {
+          "kind": "thinking",
+          "role": "red",
+          "text": "List up to four distinct preserved examples likely to fail in proposed code. Pick by test ID. For each state the changed condition and expected result in one sentence. If none, return an empty claims list.",
+          "claim": null,
+          "round": null,
+          "elapsed_ms": 0
+        },
+        {
+          "kind": "withheld",
+          "role": "red",
+          "text": "No candidate was proposed.",
+          "claim": null,
+          "round": null,
+          "elapsed_ms": 6136
+        }
+      ],
+      "collaboration_usage": [
+        {
+          "role": "red",
+          "model": "qwen2.5-coder",
+          "ms": 6136,
+          "tokens": 273
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "E1": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "E2": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "tn": 1,
+      "precision": null,
+      "recall": 0.0
+    },
+    "E3": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "E4": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "E5": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  }
+}
