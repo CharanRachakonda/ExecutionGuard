@@ -1,10 +1,11 @@
 """Separate roles share a transport, never a verdict or implicit conversation."""
 
 import json
-import os
 from time import perf_counter
 
 import httpx
+
+from .providers import current
 
 
 class ModelFailure(RuntimeError):
@@ -12,11 +13,12 @@ class ModelFailure(RuntimeError):
 
 
 def configured():
-    return bool(os.getenv("EG_MODEL") and os.getenv("EG_MODEL_URL"))
+    connection = current()
+    return bool(connection.model and connection.endpoint)
 
 
 def identity(role):
-    return os.getenv("EG_" + role.upper() + "_MODEL") or os.getenv("EG_MODEL", "")
+    return current().role_model(role)
 
 
 def schema(**fields):
@@ -66,14 +68,15 @@ class Agent:
     def ask(self, task, context, spec, claim=None, round_no=None):
         if not configured():
             raise ModelFailure(
-                "Start a model with bash start.sh or configure EG_MODEL and EG_MODEL_URL."
+                "Connect a provider in the app or set the server model and endpoint."
             )
+        connection = current()
         model = identity(self.role)
         headers = {}
-        if key := os.getenv("EG_MODEL_KEY"):
+        if key := connection.key:
             headers["Authorization"] = "Bearer " + key
         fmt = {"type": "json_object"}
-        if os.getenv("EG_FORMAT") == "schema":
+        if connection.structured:
             fmt = {
                 "type": "json_schema",
                 "json_schema": {"name": "response", "strict": True, "schema": spec},
@@ -92,7 +95,7 @@ class Agent:
             start = perf_counter()
             try:
                 res = httpx.post(
-                    os.environ["EG_MODEL_URL"],
+                    connection.endpoint,
                     headers=headers,
                     timeout=150,
                     json={
@@ -117,9 +120,16 @@ class Agent:
                 if validate(obj, spec):
                     return obj
             except httpx.HTTPStatusError as e:
-                raise ModelFailure(
-                    f"{self.role} model returned HTTP {e.response.status_code}. Check model, quota, context and JSON format."
-                ) from e
+                status = e.response.status_code
+                detail = {
+                    401: "The provider rejected this API key.",
+                    403: "Check model permissions, region and project access.",
+                    404: "Model unavailable. Check the model ID.",
+                    429: "Rate limit or quota reached. Check usage and retry later.",
+                    402: "Check billing and remaining provider credits.",
+                    400: "Check the model ID, context size and support for JSON output.",
+                }.get(status, "Check provider availability and model access.")
+                raise ModelFailure(f"{self.role} · HTTP {status}. {detail}") from e
             except httpx.HTTPError as e:
                 raise ModelFailure(
                     f"{self.role} model unreachable or timed out. Check the configured endpoint."

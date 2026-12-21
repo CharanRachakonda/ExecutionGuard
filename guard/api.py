@@ -15,7 +15,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .domain import Change
-from .model import ModelFailure, configured, identity
+from .model import Agent, ModelFailure, configured, identity, schema
+from .providers import bind, browser_connection, options
 from .reporting import allowed, publish
 from .repository import FileSource, Source, discover, load
 from .review import review
@@ -85,6 +86,7 @@ async def protect(req: Request, call_next):
 def config():
     return dict(
         model=configured(),
+        providers=options(),
         roles={role: identity(role) for role in ("red", "blue", "tests", "repair")},
         demo=(ROOT / "research/live.json").is_file(),
         examples=[json.loads(p.read_text()) for p in sorted((ROOT / "examples").glob("*.json"))],
@@ -117,7 +119,28 @@ def fetch(source: Source):
         ) from e
 
 
-def work(job, change):
+def credentials(request):
+    try:
+        return browser_connection(request.headers)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/provider/check")
+def check_provider(request: Request):
+    connection = credentials(request)
+    if not connection:
+        raise HTTPException(422, "Select a provider and enter a key.")
+    with bind(connection):
+        try:
+            agent = Agent("connection", "This is a connection test.", [], lambda *args: None)
+            agent.ask('Return {"status":"ready"}.', {}, schema(status=["ready"]))
+        except ModelFailure as exc:
+            raise HTTPException(502, str(exc)) from exc
+    return {"ok": True}
+
+
+def work(job, change, connection):
     def progress(stage):
         sql("UPDATE jobs SET stage=? WHERE id=?", (stage + " complete", job))
 
@@ -126,7 +149,8 @@ def work(job, change):
         sql("UPDATE jobs SET stage=? WHERE id=?", (event["role"] + " · " + event["kind"], job))
 
     try:
-        report = review(change, progress, receive)
+        with bind(connection):
+            report = review(change, progress, receive)
         sql(
             "UPDATE jobs SET status=?,stage='Complete',report=? WHERE id=?",
             (report["status"], json.dumps(report), job),
@@ -143,7 +167,7 @@ def work(job, change):
 
 
 @app.post("/api/reviews", status_code=202)
-def submit(change: Change):
+def submit(change: Change, request: Request):
     if change.mode != "model":
         raise HTTPException(422, "The rules baseline is available only from the research command.")
     if change.source:
@@ -151,8 +175,9 @@ def submit(change: Change):
             Source.model_validate(change.source)
         except ValueError as e:
             raise HTTPException(422, "Invalid repository reference.") from e
-    if not configured():
-        raise HTTPException(422, "Start with bash start.sh or set EG_MODEL and EG_MODEL_URL.")
+    connection = credentials(request)
+    if not connection and not configured():
+        raise HTTPException(422, "Connect an AI provider to start a live review.")
     if not SLOTS.acquire(blocking=False):
         raise HTTPException(429, "Queue full. Try again shortly.")
     job = uuid4().hex
@@ -166,7 +191,7 @@ def submit(change: Change):
                 change.model_dump_json(),
             ),
         )
-        POOL.submit(work, job, change)
+        POOL.submit(work, job, change, connection)
     except Exception:
         SLOTS.release()
         raise

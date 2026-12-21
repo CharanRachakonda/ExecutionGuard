@@ -87,8 +87,8 @@ export function Team({ config, data, change, go }) {
       </div>
       {!config.model && (
         <p>
-          Start with bash start.sh to load the AI model. No rules fallback is
-          enabled.
+          Connect Groq, Google Gemini or OpenAI to run a live review. You can
+          explore the recorded review without a key.
         </p>
       )}
       {open && (

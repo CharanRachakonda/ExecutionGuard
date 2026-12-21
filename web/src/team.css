@@ -259,3 +259,86 @@
     flex: none;
   }
 }
+.cloudSwitch {
+  min-height: 32px;
+  color: #106e63;
+  font-size: 12px;
+  background: #f4fbf9;
+  border-color: #c9e7e0;
+  padding: 0 11px;
+}
+.cloudSwitch i {
+  background: #129b7b;
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+}
+.keyLink {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: #08776a;
+  margin-top: 10px;
+  font-weight: 570;
+}
+.keyLink svg {
+  width: 14px;
+}
+.keyLink:hover {
+  text-decoration: underline;
+}
+dialog {
+  max-height: 92vh;
+  overflow: auto;
+}
+dialog .hint {
+  margin-top: 10px;
+}
+@media (max-width: 900px) {
+  .nav {
+    gap: 12px;
+  }
+  .tools {
+    gap: 8px;
+  }
+}
+@media (max-width: 720px) {
+  .nav {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 0;
+    padding-top: 12px;
+    width: 94%;
+  }
+  nav {
+    order: 3;
+    height: 52px;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .brand {
+    font-size: 16px;
+    gap: 4px;
+  }
+  .cloudSwitch {
+    font-size: 11px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .actions {
+    flex-wrap: wrap;
+  }
+  .tools {
+    gap: 2px;
+  }
+}
+@media (max-width: 380px) {
+  .cloudSwitch svg,
+  .cloudSwitch i {
+    display: none;
+  }
+  .brand {
+    font-size: 15px;
+  }
+}

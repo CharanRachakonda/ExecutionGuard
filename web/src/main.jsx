@@ -3,6 +3,9 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ShieldCheck,
+  Cloud,
+  KeyRound,
+  ExternalLink,
   Network,
   GitCompareArrows,
   History,
@@ -33,12 +36,20 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "./style.css";
 
 const j = JSON.stringify;
-async function api(path, body) {
+async function api(path, body, provider) {
   const r = await fetch("/api/" + path, {
     headers: {
       "Content-Type": "application/json",
+      ...(provider
+        ? {
+            "X-EG-Provider": provider.id,
+            "X-EG-Model": provider.model,
+            "X-EG-Key": provider.key,
+          }
+        : {}),
       Authorization: "Bearer " + (sessionStorage.egKey || ""),
     },
+    redirect: "error",
     method: body ? "POST" : "GET",
     body: body ? j(body) : undefined,
   });
@@ -132,6 +143,133 @@ function Dialog({ title, close, children }) {
     </dialog>
   );
 }
+function ProviderDialog({ config, close, connected, save }) {
+  const [selected, choose] = useState(
+    config.providers.find((p) => p.id === connected?.id) || config.providers[0],
+  );
+  const [model, setModel] = useState(connected?.model || selected.model);
+  const [busy, wait] = useState(false);
+  const [error, err] = useState("");
+  const input = useRef(null);
+  const live = useRef(true);
+  useEffect(
+    () => () => {
+      live.current = false;
+    },
+    [],
+  );
+  async function verify(e) {
+    e.preventDefault();
+    const provider = {
+      id: selected.id,
+      label: selected.label,
+      model: model.trim(),
+      key: input.current.value.trim(),
+    };
+    wait(true);
+    err("");
+    try {
+      await api("provider/check", {}, provider);
+      if (live.current) save(provider);
+    } catch (e) {
+      if (live.current) {
+        err(e.message);
+        wait(false);
+      }
+    }
+  }
+  return (
+    <Dialog title="Connect AI provider" close={close}>
+      <p>
+        One key powers the Red, Blue, test and repair agents. Choose a model
+        that supports JSON output.
+      </p>
+      <form onSubmit={verify} autoComplete="off">
+        <label>
+          Provider
+          <select
+            disabled={busy}
+            value={selected.id}
+            onChange={(e) => {
+              const choice = config.providers.find(
+                (p) => p.id === e.target.value,
+              );
+              choose(choice);
+              setModel(choice.model);
+              input.current.value = "";
+              err("");
+            }}
+          >
+            {config.providers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Model ID
+          <input
+            required
+            disabled={busy}
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            maxLength={150}
+            spellCheck={false}
+          />
+        </label>
+        <label>
+          API key
+          <input
+            required
+            disabled={busy}
+            type="password"
+            autoComplete="new-password"
+            ref={input}
+            minLength={8}
+            maxLength={2048}
+            placeholder={"Enter your " + selected.label + " key"}
+          />
+        </label>
+        <a
+          className="keyLink"
+          href={selected.keys}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Get a {selected.label} key <ExternalLink />
+        </a>
+        <p className="hint">
+          The connection test sends a brief request without your code. Live
+          reviews send code and tests to {selected.label}. Provider charges and
+          limits apply.
+        </p>
+        <p className="hint">
+          This tab keeps the key in memory. Refresh to clear it. Running reviews
+          retain their key until they finish.
+        </p>
+        {error && <p role="alert">{error}</p>}
+        <div className="row">
+          <button disabled={busy} className="primary">
+            <KeyRound />
+            {busy ? "Testing…" : "Test & connect"}
+          </button>
+          {connected && (
+            <button
+              className="link"
+              type="button"
+              disabled={busy}
+              onClick={() => save(null)}
+            >
+              Disconnect
+            </button>
+          )}
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 function Import({ close, load }) {
   const [s, set] = useState({
     provider: "github",
@@ -268,7 +406,7 @@ const draft = (c) => ({
     kind: t.kind || "preserve",
   })),
 });
-function Compose({ data, set, config, go }) {
+function Compose({ data, set, config, go, connected, connect }) {
   const [modal, show] = useState(false),
     [busy, wait] = useState(false),
     [error, err] = useState("");
@@ -279,6 +417,7 @@ function Compose({ data, set, config, go }) {
       data.checks.map((t, a) => (i === a ? { ...t, [key]: val } : t)),
     );
   const run = async () => {
+    if (!config.model) return connect();
     wait(true);
     err("");
     try {
@@ -295,7 +434,7 @@ function Compose({ data, set, config, go }) {
           );
         }
       });
-      const res = await api("reviews", { ...data, checks });
+      const res = await api("reviews", { ...data, checks }, connected);
       go("review/" + res.id);
     } catch (e) {
       err(e.message);
@@ -304,8 +443,17 @@ function Compose({ data, set, config, go }) {
   };
   const btn = (
     <button className="primary" disabled={busy} onClick={run}>
-      <Play fill="currentColor" />
-      Start review
+      {config.model ? (
+        <>
+          <Play fill="currentColor" />
+          Start review
+        </>
+      ) : (
+        <>
+          <KeyRound />
+          Connect AI provider
+        </>
+      )}
     </button>
   );
   return (
@@ -928,6 +1076,8 @@ function Benchmark() {
   );
 }
 function App() {
+  const [connected, saveConnection] = useState(null),
+    [selecting, selectProvider] = useState(false);
   const [route, setRoute] = useState(location.hash.slice(1) || "new"),
     [data, set] = useState(),
     [config, setup] = useState(),
@@ -976,6 +1126,16 @@ function App() {
       </main>
     );
   if (!data) return <main>Loading workspace…</main>;
+  const effective = connected
+    ? {
+        ...config,
+        model: true,
+        roles: Object.fromEntries(
+          Object.keys(config.roles).map((role) => [role, connected.model]),
+        ),
+      }
+    : config;
+  const connect = () => selectProvider(true);
   return (
     <>
       <header>
@@ -1008,10 +1168,15 @@ function App() {
             ))}
           </nav>
           <div className="tools">
-            <div className="status">
-              <i />
-              API online
-            </div>
+            <button className="cloudSwitch" onClick={connect}>
+              <Cloud />
+              {connected
+                ? connected.label
+                : config.model
+                  ? "Server model"
+                  : "AI settings"}
+              {effective.model && <i />}
+            </button>
             <button
               className="icon"
               aria-label="Review guide"
@@ -1039,9 +1204,27 @@ function App() {
             }}
           />
         ) : (
-          <Compose data={data} set={set} config={config} go={go} />
+          <Compose
+            data={data}
+            set={set}
+            config={effective}
+            go={go}
+            connected={connected}
+            connect={connect}
+          />
         )}
       </main>
+      {selecting && (
+        <ProviderDialog
+          config={config}
+          connected={connected}
+          close={() => selectProvider(false)}
+          save={(provider) => {
+            saveConnection(provider);
+            selectProvider(false);
+          }}
+        />
+      )}
       {help && (
         <Dialog title="Review guide" close={() => toggle(false)}>
           <p>

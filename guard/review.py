@@ -1,9 +1,9 @@
 import difflib
-import os
 from time import perf_counter
 
 from .agents import discuss, probes, repairs, structure
 from .domain import Change, digest, execute, matches
+from .providers import current
 from .swarm import Orchestrator
 
 
@@ -38,7 +38,8 @@ def review(change: Change, progress=lambda stage: None, sink=lambda event: None,
         target=change.target,
         origin=change.origin,
         mode=change.mode,
-        model=os.getenv("EG_MODEL") if change.mode == "model" else None,
+        model=current().model if swarm else None,
+        provider=current().provider if swarm else None,
         input_hash=digest(change.model_dump()),
         changes=diff(change.base, change.head, change.target),
         attempts=attempts,

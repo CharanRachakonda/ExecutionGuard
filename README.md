@@ -1,24 +1,33 @@
-# ExecutionGuard 2
+# ExecutionGuard 2.1 · Hosted AI
 
 A model-driven review service for functional regressions in Python. Red and Blue exchange claims and challenges over several rounds. Each candidate has its own test, conversation and decision. A separate verifier releases only reproduced failures with a repair that survives replay.
 
 ## Run the full app
 
-On **Linux x86-64 or Windows with WSL2**, use an up-to-date Ubuntu or Debian installation with Python 3.11 or 3.12, venv, libseccomp2 and libcurl.so.4. The ZIP includes the built web interface. Allow about 2 GB of free disk space and several GB of RAM. Open a terminal in the extracted folder and run
+All four AI roles run through a hosted provider. You need an internet connection and one provider API key. The dashboard, job history and isolated Python test runner run on your computer. No GPU or model download is needed.
+
+On **Linux or Windows with WSL2**, use Ubuntu or Debian with Python 3.11 or 3.12, venv and libseccomp2. The ZIP includes the built web interface. In the extracted ExecutionGuard folder run
 
 ```bash
 bash start.sh
 ```
 
-Open [ExecutionGuard](http://127.0.0.1:3000). The first launch installs Python dependencies and downloads about 1 GB for a real language model and its runtime. It checks both SHA-256 digests. The files are cached under ~/.cache/executionguard. There is no paid API requirement. Set EG_CACHE to change the cache directory. Press Ctrl+C to stop. PORT defaults to 3000, EG_MODEL_PORT to 8797 and EG_THREADS to 2.
+The first launch installs the Python packages. Open [ExecutionGuard](http://127.0.0.1:3000). Press Ctrl+C to stop. Set PORT to change the port. On **macOS, Windows or Linux** you can also [use Docker Compose](ARCHITECTURE.md#run-with-docker-compose).
 
-The default engine is [Qwen2.5-Coder 1.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct), using [Q4_K_M weights](https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF) and [llama.cpp b6500](https://github.com/ggml-org/llama.cpp/releases/tag/b6500). The weights and executable are fetched from their distributors. The small model can repeat an objection or misread a condition. Its statements are hypotheses. The verifier runs the actual Python code.
+### Connect an AI provider
 
-For a stronger model or different hardware, set EG_MODEL and EG_MODEL_URL before launching. Both are required for an external endpoint. The startup script skips the bundled inference setup in this case. The server must support OpenAI-compatible chat completions and JSON output. Set EG_MODEL_KEY if required. Only send code to an approved provider. Any inference charges are provider-dependent. No automatic switch to rules occurs if a model fails.
+1. Create a key with [Groq](https://console.groq.com/keys), [Google Gemini](https://aistudio.google.com/apikey) or [OpenAI](https://platform.openai.com/api-keys). Check the provider's model availability, billing and usage limits.
+2. Select **Connect AI provider** in the dashboard. Pick the provider, enter your key in the password field and keep the suggested model or enter another compatible model ID. The model needs chat completions and JSON object output.
+3. Click **Test & connect**. This sends a small synthetic request without your submitted code. It may consume quota. If the provider rejects the request, check the key, model access and remaining quota.
+4. Click **Start review** to run the example. Red and Blue debate the change. The test designer proposes checks and the repair role suggests fixes when a failure reproduces. Each uses its own instructions and context with the same hosted model by default. A review can make many billable requests. The Python runner and verifier check the evidence.
+
+**Privacy** — Live reviews send the supplied code, examples, task description and relevant review evidence to your chosen provider. Only submit material you have permission to share. Remove secrets before starting. Use the app on localhost or over trusted HTTPS. The browser passes the key to the review backend in a request header. The app keeps it in memory and excludes it from review history, exports and browser storage. Disconnect in AI settings or reload to clear the tab. Already queued or running jobs retain access until they finish. The recorded example works without a key.
+
+For unattended use, configure a trusted HTTPS endpoint, model and secret through the server environment as described below. Browser connections override these settings for their own jobs. A failed model call never triggers an automatic switch to the rules baseline.
 
 ## Two-minute demo
 
-1. Open **Recorded review** to inspect the included real trace immediately. Click a claim to filter its discussion. This view loads [a saved run](research/live.json), clearly labeled as recorded.
+1. Open **Recorded review** to inspect the saved Qwen2.5-Coder trace from an earlier experiment. Click a claim to filter its discussion. This view loads [a saved run](research/live.json), clearly labeled as recorded.
 2. Go back to **New review** and use the preloaded shipping change. Select the team settings for 2–4 debate rounds and 1–5 model repair requests. Click **Start review** to run fresh inference. On the test machine the recorded run took about 101 seconds. Model speed, number of candidates and repairs affect latency.
 3. Follow **Live review**. A basket worth 50 without premium membership was charged 5 instead of 0. A separate check requires a premium basket worth 30 to ship free. Reverting the entire change would fail that requirement. The recorded run confirmed one claim, withheld another, and verified the correction on ten checks twice.
 4. Inspect the evidence table, the diff, Red and Blue replies, control inputs and revision fingerprints. **Feedback JSON** contains released findings. **Audit JSON** also contains code, failed attempts and model observations. Store it privately.
@@ -56,13 +65,19 @@ The default integration is read-only. To allow publication, configure the exact 
 | EG_GITHUB_WRITE_TOKEN, EG_GITLAB_WRITE_TOKEN | Optional comment credentials. Keep these out of test code and JSON. |
 | EG_RUNNER_URL, EG_RUNNER_KEY | Optional separate trusted execution endpoint ending in /execute and its bearer secret |
 
-Native mode inherits environment variables from the shell. Compose reads .env. With the default native server running, open a second terminal in the project directory to run the CLI or the experiments.
+Native mode inherits environment variables from the shell. Compose reads .env. The CLI and experiments run independently from the browser. After the first launch, use a second Bash terminal in the project directory. For example, to use Groq run
 
 ```bash
 source .venv/bin/activate
-export EG_MODEL_URL=http://127.0.0.1:8797/v1/chat/completions
-export EG_MODEL=qwen2.5-coder EG_FORMAT=schema
+export EG_MODEL_URL=https://api.groq.com/openai/v1/chat/completions
+export EG_MODEL=llama-3.3-70b-versatile
+read -rsp 'Groq API key ' EG_MODEL_KEY
+echo
+export EG_MODEL_KEY
 python -m guard.cli examples/0-shipping.json --audit private-run.json
+# Check the review exit code before clearing the key
+echo "$?"
+unset EG_MODEL_KEY
 ```
 
 Exit 1 indicates a verified finding, 0 a withheld finding, and 2 an unresolved or inconclusive review. Treat unexpected process failures separately from valid JSON. Example repository input follows.
