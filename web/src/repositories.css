@@ -124,7 +124,7 @@
 .githubSignin {
   margin-left: 16px;
 }
-@media (max-width: 1190px) {
+@media (max-width: 1230px) {
   .nav {
     gap: 14px;
   }

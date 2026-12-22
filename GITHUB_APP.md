@@ -31,3 +31,7 @@ EG_HOSTED_PYTHON=1 enables small Python unittest projects on Linux without neste
 ## Existing GitHub App
 
 For an existing private App use EG_GITHUB_APP_ID, EG_GITHUB_APP_SLUG, EG_GITHUB_APP_PRIVATE_KEY (PEM with actual newlines or literal `\n`), EG_GITHUB_WEBHOOK_SECRET and EG_GITHUB_OWNER_ID. Set EG_PUBLIC_URL to your HTTPS origin if the platform does not provide RENDER_EXTERNAL_URL. Enable push and pull_request events and configure the webhook URL above. To use GitHub sign-in supply EG_GITHUB_CLIENT_ID and EG_GITHUB_CLIENT_SECRET, and configure `/github/callback` as the OAuth callback. Set the installation setup URL to `/github/installed`. Use persistent SQLite storage for manually configured apps. Only use a dedicated private app installed by the configured account.
+
+## Test without sharing an application
+
+This branch includes `samples/shipping` with a Python module and three unittest checks. For a demonstration, use a trusted repository containing this folder on its base branch. Set **Source and test folder** to `samples/shipping` and enable pull request reviews. In a separate test branch, change `total >= 50` to `total > 50` in fees.py and open a PR against the branch that contains the original example. Keep it unmerged. The threshold check should fail only on the proposal. In tests-only mode the result is unresolved because no patch was supplied. With an authorized model configured, inspect the debate, proposed fix and replay. A pure rollback is rejected, so include an intended change and new behavior test for a repair exercise.
