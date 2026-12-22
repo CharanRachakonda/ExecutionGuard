@@ -151,7 +151,7 @@ def load(source: Source):
 def is_test(path):
     name = path.split("/")[-1]
     return bool(
-        re.search(r"^(test_|Test[A-Z])|(_test|Test|\.test|\.spec)\.[^.]+$", name)
+        re.search(r"^(test_|Test[A-Z]|test\.[^.]+$)|(_test|Test|\.test|\.spec)\.[^.]+$", name)
     ) and not name.endswith((".h", ".hpp"))
 
 

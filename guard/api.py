@@ -167,7 +167,6 @@ def check_provider(request: Request):
 
 def work(job, payload, connection):
     start = perf_counter()
-    sql("UPDATE jobs SET stage='Analyzing' WHERE id=?", (job,))
 
     def progress(stage):
         sql("UPDATE jobs SET stage=? WHERE id=?", (stage + " complete", job))
@@ -177,6 +176,7 @@ def work(job, payload, connection):
         sql("UPDATE jobs SET stage=? WHERE id=?", (event["role"] + " · " + event["kind"], job))
 
     try:
+        sql("UPDATE jobs SET stage='Analyzing' WHERE id=?", (job,))
         if payload.get("kind") == "hook":
             progress("Webhook authentication")
             loaded = load_project(Repository.model_validate(payload["source"]))

@@ -61,12 +61,55 @@ def project_review(p, progress=lambda s: None, sink=lambda e: None):
         "orchestrator",
         f"{len(p.head)} source files. {len(report['changed'])} changed.",
     )
+    if p.mode == "model":
+        begin = ms()
+        red = agent(
+            "red",
+            "Propose a specific functional regression against the supplied task and expectations. Identify an example and the changed branch. Do not claim execution.",
+        )
+        blue = agent(
+            "blue",
+            "Check the claim against imports, branches, intended changes and test validity. Challenge unsupported interpretations.",
+        )
+        ctx["discussion"] = []
+        votes = []
+        for n in range(1, p.rounds + 1):
+            for role, who, task, choices in [
+                (
+                    "red",
+                    red,
+                    "State or defend the regression, responding to prior challenges, or withdraw it.",
+                    ["defend", "withdraw"],
+                ),
+                (
+                    "blue",
+                    blue,
+                    "Can an intended change, guard or invalid test refute this finding?",
+                    ["refute", "support", "disputed"],
+                ),
+            ]:
+                reply = who.ask(task, ctx, schema(observation=None, decision=choices), round_no=n)
+                ctx["discussion"].append({"role": role, **reply})
+                emit("response", role, reply["decision"] + " · " + reply["observation"], round_no=n)
+                if role == "blue":
+                    votes.append(reply["decision"])
+                if reply["decision"] == "withdraw":
+                    report["phases_ms"]["Debate"] = ms() - begin
+                    return finish("withheld", "Red withdrew the proposed finding.")
+        report["phases_ms"]["Debate"] = ms() - begin
+        if all(v == "refute" for v in votes):
+            return finish("withheld", "Blue refuted the finding in every round.")
+
     if p.generate and p.mode == "model":
+        begin = ms()
         name = TEST_NAMES[p.language]
         if name in (p.base | p.head | tests | p.intent):
             return finish("inconclusive", "Generated test filename is already in use.")
-        code = agent("tests", "Design one behavioral regression check for the stated task.").ask(
-            f"Write a self-contained test file named {name} that passes the base behavior. Use unittest for Python, node:test for JS/TS, a default-package main class with assert for Java, or a main returning nonzero on failure for C/C++. No Markdown or external packages.",
+        code = agent(
+            "tests",
+            "Turn the debated behavior into one concrete preservation check. Account for the final Blue challenge.",
+        ).ask(
+            f"Write a self-contained test file named {name} that passes on the original behavior shown in the diff and tests the disputed behavior on the proposed modules. Use unittest for Python, node:test for JS/TS, a default-package main class with assert for Java, or a main returning nonzero on failure for C/C++. No Markdown or external packages.",
             ctx,
             schema(code=None),
         )["code"]
@@ -75,6 +118,7 @@ def project_review(p, progress=lambda s: None, sink=lambda e: None):
             validate_files(p.head | tests | p.intent | {name: code}, p.language)
         except ValueError:
             return finish("inconclusive", "Generated tests exceeded the project limits.")
+        report["phases_ms"]["Test generation"] = ms() - begin
         tests[name] = code
         report["generated"] = name
         emit("generated", "tests", f"Added {name}. Its assumptions must hold on the base.")
@@ -129,43 +173,6 @@ def project_review(p, progress=lambda s: None, sink=lambda e: None):
         diagnostics={k: r["detail"] for k, r in head["results"].items() if r["status"] != "pass"},
     )
     report["reproduced"] = True
-    if p.mode == "model":
-        begin = ms()
-        red = agent(
-            "red",
-            "Explain the measured functional regression against the frozen tests. Address only supplied behaviors.",
-        )
-        blue = agent(
-            "blue",
-            "Check the claim against imports, branches, intended changes and test validity. Challenge unsupported interpretations.",
-        )
-        ctx["discussion"] = []
-        votes = []
-        for n in range(1, p.rounds + 1):
-            for role, who, task, choices in [
-                (
-                    "red",
-                    red,
-                    "Defend the finding, responding to prior challenges, or withdraw it.",
-                    ["defend", "withdraw"],
-                ),
-                (
-                    "blue",
-                    blue,
-                    "Can an intended change, guard or invalid test refute this finding?",
-                    ["refute", "support", "disputed"],
-                ),
-            ]:
-                reply = who.ask(task, ctx, schema(observation=None, decision=choices), round_no=n)
-                ctx["discussion"].append({"role": role, **reply})
-                emit("response", role, reply["decision"] + " · " + reply["observation"], round_no=n)
-                if role == "blue":
-                    votes.append(reply["decision"])
-                if reply["decision"] == "withdraw":
-                    return finish("withheld", "Red withdrew the proposed finding.")
-        report["phases_ms"]["Debate"] = ms() - begin
-        if all(v == "refute" for v in votes):
-            return finish("withheld", "Blue refuted the finding in every round.")
 
     def proposals():
         if p.patch:
@@ -223,7 +230,11 @@ def project_review(p, progress=lambda s: None, sink=lambda e: None):
         for name in failed:
             report["findings"].append(
                 dict(
-                    summary=f"Previously passing check {name} failed on the proposal.",
+                    summary=(
+                        f"The proposal failed to build for {name}."
+                        if states(head)[name] == "build_failed"
+                        else f"Previously passing check {name} failed on the proposal."
+                    ),
                     expectation="policy"
                     if name in p.policies
                     else "generated"

@@ -1201,6 +1201,7 @@ function App() {
         ),
       }
     : config;
+  const readOnly = config.account.role === "auditor";
   const connect = () => selectProvider(true);
   return (
     <>
@@ -1218,32 +1219,38 @@ function App() {
               ["projects", "Projects", Layers],
               ["history", "History", History],
               ["benchmark", "Benchmark", ChartNoAxesCombined],
-            ].map(([key, label, Icon]) => (
-              <a
-                key={key}
-                className={
-                  route === key ||
-                  (key === "history" && route.startsWith("review/"))
-                    ? "active"
-                    : ""
-                }
-                href={"#" + key}
-              >
-                <Icon />
-                {label}
-              </a>
-            ))}
+            ]
+              .filter(
+                ([key]) => !readOnly || ["history", "benchmark"].includes(key),
+              )
+              .map(([key, label, Icon]) => (
+                <a
+                  key={key}
+                  className={
+                    route === key ||
+                    (key === "history" && route.startsWith("review/"))
+                      ? "active"
+                      : ""
+                  }
+                  href={"#" + key}
+                >
+                  <Icon />
+                  {label}
+                </a>
+              ))}
           </nav>
           <div className="tools">
-            <button className="cloudSwitch" onClick={connect}>
-              <Cloud />
-              {connected
-                ? connected.label
-                : config.model
-                  ? "Server model"
-                  : "AI settings"}
-              {effective.model && <i />}
-            </button>
+            {!readOnly && (
+              <button className="cloudSwitch" onClick={connect}>
+                <Cloud />
+                {connected
+                  ? connected.label
+                  : config.model
+                    ? "Server model"
+                    : "AI settings"}
+                {effective.model && <i />}
+              </button>
+            )}
             <button
               className="icon"
               aria-label="Review guide"
@@ -1256,7 +1263,9 @@ function App() {
         </div>
       </header>
       <main>
-        {route === "projects" ? (
+        {readOnly && !route.startsWith("review/") && route !== "benchmark" ? (
+          <List go={go} />
+        ) : route === "projects" ? (
           <Projects
             project={project}
             update={updateProject}
@@ -1308,6 +1317,26 @@ function App() {
       )}
       {help && (
         <Dialog title="Review guide" close={() => toggle(false)}>
+          <p>
+            Workspace · {config.account.name} · {config.account.role}
+          </p>
+          {sessionStorage.egKey && (
+            <button
+              onClick={() => {
+                sessionStorage.removeItem("egKey");
+                location.replace(location.pathname);
+                location.reload();
+              }}
+            >
+              Sign out
+            </button>
+          )}
+          <h3>Project reviews</h3>
+          <p>
+            In Projects, choose Agent example for a multi-file debate and
+            generated repair. Privacy example replays supplied tests and a patch
+            without calling a model. Both need a project runner.
+          </p>
           <p>
             Try the shipping example first. The new premium rule should leave
             the existing 50-unit threshold intact.

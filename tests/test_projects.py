@@ -17,7 +17,7 @@ from guard.domain import digest
 from guard.jobs import parse, run
 from guard.projects import Repository, run_test
 from guard.reporting import publish
-from guard.repository import load_project
+from guard.repository import is_test, load_project
 
 EXAMPLE = json.loads(Path("projects/directory.json").read_text())
 SOURCE = {
@@ -82,8 +82,8 @@ class ProjectTests(unittest.TestCase):
             return simulate(lang, files, name, code)
 
         answers = [
-            {"code": "generated"},
             *debate(),
+            {"code": "generated"},
             {"edits": [{"path": "visibility.py", "code": "broken"}]},
             {"edits": [{"path": "visibility.py", "code": EXAMPLE["patch"]["visibility.py"]}]},
         ]
@@ -94,6 +94,10 @@ class ProjectTests(unittest.TestCase):
             report = run(sample(mode="model", generate=True, patch={}))
         self.assertEqual(report["status"], "verified")
         self.assertIn("test_generated.py", report["tests"])
+        self.assertIn("test_generated.py", ask.call_args_list[4].args[0])
+        stages = [event["kind"] for event in report["events"]]
+        self.assertLess(stages.index("response"), stages.index("generated"))
+        self.assertLess(stages.index("generated"), stages.index("checking"))
         self.assertEqual(len(report["attempts"]), 2)
         self.assertIn("invalid syntax", str(ask.call_args.args[1]["previous"]))
         self.assertEqual(len(ask.call_args.args[1]["discussion"]), 4)
@@ -137,6 +141,12 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(
                 run_test("python", {"x.py": "x=1"}, "test.py", "pass")["status"], "error"
             )
+
+    def test_test_file_detection(self):
+        for path in ("test.c", "check/test.cpp", "AuthTest.java", "api.test.mts", "test_access.py"):
+            self.assertTrue(is_test(path))
+        for path in ("project_test.h", "testimonials.js", "service.py"):
+            self.assertFalse(is_test(path))
 
     def test_repository_tree_and_frozen_test(self):
         for provider in ("github", "gitlab"):

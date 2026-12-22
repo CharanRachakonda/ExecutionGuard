@@ -121,6 +121,18 @@ export function Projects({ config, connected, connect, go, project, update }) {
           <button
             onClick={() =>
               load({
+                ...config.project_example,
+                mode: "model",
+                patch: {},
+                generate: true,
+              })
+            }
+          >
+            Agent example
+          </button>
+          <button
+            onClick={() =>
+              load({
                 kind: "project",
                 title: "",
                 language: p.language,
@@ -422,6 +434,12 @@ export function Projects({ config, connected, connect, go, project, update }) {
             ? "The provider receives source, tests and diagnostics. Remove secrets first. Model charges may apply."
             : "Uses only the submitted source, tests and optional repair. No model calls."}
         </p>
+        {p.mode === "model" && Object.keys(p.patch || {}).length > 0 && (
+          <p>
+            We'll try your supplied repair first. Remove it in the Repair tab to
+            have the agent write the first patch.
+          </p>
+        )}
         {!config.projects && (
           <p role="alert">
             The project runner is offline. Set up Docker using the project guide
