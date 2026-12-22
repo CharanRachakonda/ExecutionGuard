@@ -9,6 +9,10 @@ services:
     environment:
       EG_TOKEN: ${EG_TOKEN:?Set EG_TOKEN to a private access token of your choice}
       EG_RUNNER_URL: http://runner:9050/execute
+      EG_PROJECT_RUNNER_URL:
+      EG_AUTOREVIEW:
+      EG_GITHUB_WEBHOOK_SECRET:
+      EG_GITLAB_WEBHOOK_SECRET:
       EG_RUNNER_KEY: ${EG_RUNNER_KEY:?Set a separate EG_RUNNER_KEY in .env}
       EG_FORMAT:
       EG_RED_MODEL:

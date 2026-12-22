@@ -30,6 +30,7 @@ def one(item):
         )
     return dict(
         title=c.title,
+        group=item.get("group", trace["input_hash"]),
         label=item["label"],
         E1=trace["candidate"],
         E2=bool(accepted),

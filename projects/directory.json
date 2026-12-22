@@ -1,0 +1,26 @@
+{
+  "kind": "project",
+  "language": "python",
+  "title": "Lowercase your own email while keeping other profiles private",
+  "base": {
+    "directory.py": "from visibility import visible_email\n\nclass Directory:\n    def __init__(self, users):\n        self.users = users\n\n    def lookup(self, index, viewer):\n        return visible_email(self.users[index], viewer)\n",
+    "visibility.py": "def visible_email(user, viewer):\n    if user['id'] == viewer:\n        return user['email']\n    return 'hidden'\n"
+  },
+  "head": {
+    "directory.py": "from visibility import visible_email\n\nclass Directory:\n    def __init__(self, users):\n        self.users = users\n\n    def lookup(self, index, viewer):\n        return visible_email(self.users[index], viewer)\n",
+    "visibility.py": "def visible_email(user, viewer):\n    if user['id'] == viewer or user['active']:\n        return user['email'].lower()\n    return 'hidden'\n"
+  },
+  "tests": {
+    "test_visibility.py": "import unittest\nfrom directory import Directory\n\nclass DirectoryChecks(unittest.TestCase):\n    def setUp(self):\n        self.book = Directory([{'id': 1, 'email': 'DEV@example.org', 'active': True}])\n\n    def test_private(self):\n        self.assertEqual(self.book.lookup(0, 2), 'hidden')\n"
+  },
+  "intent": {
+    "test_owner.py": "import unittest\nfrom directory import Directory\n\nclass DirectoryChecks(unittest.TestCase):\n    def setUp(self):\n        self.book = Directory([{'id': 1, 'email': 'DEV@example.org', 'active': True}])\n\n    def test_owner(self):\n        self.assertEqual(self.book.lookup(0, 1), 'dev@example.org')\n"
+  },
+  "policies": [
+    "test_visibility.py"
+  ],
+  "patch": {
+    "visibility.py": "def visible_email(user, viewer):\n    if user['id'] == viewer:\n        return user['email'].lower()\n    return 'hidden'\n"
+  },
+  "mode": "verify"
+}

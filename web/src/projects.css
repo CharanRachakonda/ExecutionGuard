@@ -1,0 +1,163 @@
+.project .panel p,
+.project .pin {
+  color: var(--muted);
+  margin: 12px 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.project h1,
+.project code {
+  overflow-wrap: anywhere;
+}
+.project .repoFields,
+.project .actions {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.project .repoFields {
+  margin: 18px 0;
+}
+.project .repoFields label {
+  flex: 1;
+  min-width: 110px;
+}
+.project input,
+.project select,
+.project label {
+  min-width: 0;
+}
+.project .fileArea {
+  display: grid;
+  grid-template-columns: minmax(180px, 23%) minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.project aside {
+  background: #f5f8fa;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.project aside button {
+  justify-content: flex-start;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 6px;
+}
+.project aside button[aria-pressed="true"] {
+  background: #d7f0ea;
+  color: #075f55;
+}
+.project aside form {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.project aside input {
+  width: 100%;
+}
+.project .sourcePane .row {
+  padding: 10px 16px;
+}
+.project .sourcePane > p {
+  padding: 20px;
+}
+.project textarea,
+.project pre {
+  display: block;
+  font: 13px/1.65 var(--mono);
+  white-space: pre;
+  overflow: auto;
+  padding: 18px;
+  background: #16273b;
+  color: #e6f4fc;
+  width: 100%;
+  border: 0;
+  resize: vertical;
+  min-height: 235px;
+}
+.project pre {
+  min-height: 0;
+  max-height: 460px;
+  margin: 14px 0;
+  border-radius: 8px;
+}
+.project .tick {
+  flex-direction: row;
+  align-items: center;
+}
+.project .tick input {
+  width: 16px;
+  accent-color: var(--accent);
+}
+.project summary {
+  padding: 8px 0;
+}
+.project .passText {
+  color: #08776a;
+}
+.project .failText,
+.project [role="alert"] {
+  color: #ac3634;
+}
+.projectError {
+  position: sticky;
+  bottom: 15px;
+  background: #fff4f3;
+  border: 1px solid #dbb8af;
+  padding: 16px;
+  border-radius: 8px;
+}
+@media (max-width: 1080px) {
+  .nav {
+    gap: 12px;
+  }
+  nav {
+    gap: 10px;
+  }
+  nav a {
+    white-space: nowrap;
+  }
+  .tools {
+    gap: 8px;
+  }
+  nav a svg {
+    display: none;
+  }
+}
+@media (max-width: 810px) {
+  .nav {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 0;
+    padding-top: 12px;
+    width: 92%;
+  }
+  nav {
+    order: 3;
+    height: 52px;
+    justify-content: space-between;
+    width: 100%;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  nav a {
+    font-size: 12px;
+    padding: 0;
+  }
+  .project .fileArea,
+  .project .fields {
+    grid-template-columns: 100%;
+  }
+  .project .repoFields label {
+    flex-basis: 100%;
+  }
+}

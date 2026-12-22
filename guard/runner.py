@@ -1,4 +1,5 @@
 """Internal Docker execution service. It has no model or repository credentials."""
+
 import os
 import secrets
 from threading import BoundedSemaphore
@@ -10,7 +11,7 @@ from .domain import Record, digest, execute_here
 from .projects import ProjectRun, docker_run
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-PROJECT_SLOTS=BoundedSemaphore(2)
+PROJECT_SLOTS = BoundedSemaphore(2)
 
 
 class Run(Record):
@@ -29,8 +30,8 @@ def run(data: Run, authorization: str = Header("")):
 
 @app.post("/project")
 def run_project(data: ProjectRun, authorization: str = Header("")):
-    key=os.getenv("EG_RUNNER_KEY")
-    if not key or not secrets.compare_digest(authorization.encode(), ("Bearer "+key).encode()):
+    key = os.getenv("EG_RUNNER_KEY")
+    if not key or not secrets.compare_digest(authorization.encode(), ("Bearer " + key).encode()):
         raise HTTPException(401)
     with PROJECT_SLOTS:
-        return dict(docker_run(data),key=digest(data.model_dump()))
+        return dict(docker_run(data), key=digest(data.model_dump()))

@@ -6,7 +6,8 @@ from urllib.parse import quote
 import httpx
 
 from .domain import Change, digest
-from .repository import Source, load
+from .projects import Project, diff_files
+from .repository import Source, load, load_project
 
 
 def allowed(source):
@@ -24,29 +25,44 @@ def feedback(report):
     }
 
 
-def publish(change: Change, report):
+def publish(change: Change | Project, report):
     if not change.source or not feedback(report)["findings"] or change.mode != "model":
         raise ValueError("Only verified agent reviews of repository imports may be published.")
-    source = Source.model_validate(change.source)
+    project = isinstance(change, Project)
+    source = change.source if project else Source.model_validate(change.source)
     if not allowed(source):
         raise ValueError("Enable this PR or MR repository and configure a write credential.")
-    current = load(source)
-    if any(current[k] != getattr(change, k) for k in ("base", "head", "target", "origin")):
+    current = load_project(source) if project else load(source)
+    fields = (
+        ("base", "head", "tests", "intent", "revisions")
+        if project
+        else ("base", "head", "target", "origin")
+    )
+    if any(current[k] != getattr(change, k) for k in fields):
         raise ValueError("The repository revisions or editor changed. Import again and rerun.")
     if report["input_hash"] != digest(change.model_dump()):
         raise ValueError("Review no longer matches this input.")
     records = report["findings"]
     f = records[0]
-    if f["revisions"] != [digest(change.base), digest(change.head), digest(f["code"])]:
+    fixed = change.head | report["attempts"][-1]["edits"] if project else f["code"]
+    if f["revisions"] != [digest(change.base), digest(change.head), digest(fixed)]:
         raise ValueError("Evidence does not match the submitted revisions.")
+    if project:
+        prefix = source.directory + "/" if source.directory else ""
+        if f["patch"] != diff_files(change.head, fixed, prefix) or any(
+            x["suite"] != report["suite"] or x["revisions"] != f["revisions"] for x in records
+        ):
+            raise ValueError("Publication does not match the verified project.")
     # Avoid forwarding arbitrary agent prose, descriptions or unrelated review data.
-    body = f"**ExecutionGuard** · {len(records)} reproduced regression(s) in `{source.path}` · head `{current['origin'].split()[-1]}`\n\n"
+    path = (source.directory or ".") if project else source.path
+    revision = change.revisions[-1] if project else current["origin"].split()[-1]
+    body = f"**ExecutionGuard** · {len(records)} reproduced regression(s) in `{path}` · head `{revision}`\n\n"
     for finding in records:
         import json
 
         body += finding["summary"] + " (" + finding["expectation"] + ")\n\n"
         body += "    " + json.dumps(finding["evidence"], ensure_ascii=True) + "\n\n"
-    body += "Verified on the reviewed examples only. Suggested function diff\n\n" + "\n".join(
+    body += "Verified on the reviewed examples only. Suggested diff\n\n" + "\n".join(
         "    " + line for line in f["patch"].splitlines()
     )
     body = body.replace("@", "@\u200b")

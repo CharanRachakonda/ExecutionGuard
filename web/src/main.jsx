@@ -1,3 +1,4 @@
+import { Projects, ProjectReport } from "./projects";
 import { api } from "./api.js";
 import { Team, Timeline, Delivery } from "./team";
 import React, { useState, useEffect, useRef } from "react";
@@ -17,6 +18,7 @@ import {
   Plus,
   Trash2,
   GitBranch,
+  Layers,
   GitPullRequest,
   ChevronDown,
   ChevronRight,
@@ -733,6 +735,8 @@ function Report({ id, edit }) {
         {job && <Timeline job={job} />}
       </>
     );
+  if (job.submission.kind === "project" || job.submission.kind === "hook")
+    return <ProjectReport job={job} edit={edit} download={download} />;
   const r = job.report,
     f = r?.findings[0],
     last = r?.attempts.at(-1);
@@ -928,6 +932,65 @@ function Benchmark() {
           Results
         </button>
       </div>
+      {data.external && (
+        <section className="panel">
+          <h2>
+            <ChartNoAxesCombined />
+            HumanEval mutation study · {data.external.observations} changes
+          </h2>
+          <p>
+            Deterministic rules on 76 paired tasks. Each pair includes one
+            synthetic regression and one behavior-preserving edit. Tasks were
+            selected for runnable tests and detectable changes.
+          </p>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Decision",
+                    "True alerts",
+                    "False alerts",
+                    "Missed",
+                    "Precision",
+                    "Recall",
+                    "F1",
+                  ].map((v) => (
+                    <th key={v}>{v}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries({
+                  candidate: "Initial proposal",
+                  reproduced: "Execution reproduced",
+                  released: "Repair verified",
+                }).map(([key, label]) => {
+                  const m = data.external.metrics[key];
+                  return (
+                    <tr key={key}>
+                      <td>{label}</td>
+                      <td>{m.tp}</td>
+                      <td>{m.fp}</td>
+                      <td>{m.fn}</td>
+                      <td>{pct(m.precision)}</td>
+                      <td>{pct(m.recall)}</td>
+                      <td>{pct(m.f1)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Requiring a repair withheld {data.external.suppressed} reproduced
+            defects. {data.external.hidden_pass} of{" "}
+            {data.external.hidden_checked} released repairs passed one extra
+            hidden example each. Median {data.external.median_ms} ms · 95th
+            percentile {data.external.p95_ms} ms.
+          </p>
+        </section>
+      )}
       {data.comparison && (
         <section className="panel">
           <h2>
@@ -1062,6 +1125,7 @@ function Benchmark() {
   );
 }
 function App() {
+  const [project, updateProject] = useState(null);
   const [connected, saveConnection] = useState(null),
     [selecting, selectProvider] = useState(false);
   const [route, setRoute] = useState(location.hash.slice(1) || "new"),
@@ -1151,6 +1215,7 @@ function App() {
           <nav>
             {[
               ["new", "New review", GitCompareArrows],
+              ["projects", "Projects", Layers],
               ["history", "History", History],
               ["benchmark", "Benchmark", ChartNoAxesCombined],
             ].map(([key, label, Icon]) => (
@@ -1191,7 +1256,16 @@ function App() {
         </div>
       </header>
       <main>
-        {route === "history" ? (
+        {route === "projects" ? (
+          <Projects
+            project={project}
+            update={updateProject}
+            config={effective}
+            connected={connected}
+            go={go}
+            connect={connect}
+          />
+        ) : route === "history" ? (
           <List go={go} />
         ) : route === "benchmark" ? (
           <Benchmark />
@@ -1201,6 +1275,11 @@ function App() {
             id={route.split("/")[1]}
             go={go}
             edit={(c) => {
+              if (c.kind === "project") {
+                updateProject(c);
+                go("projects");
+                return;
+              }
               set(draft(c));
               go("new");
             }}

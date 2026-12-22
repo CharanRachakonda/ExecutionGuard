@@ -29,6 +29,8 @@ jobs:
         env:
           CONTRACT: ${{ inputs.contract }}
           PUBLISH: ${{ inputs.publish }}
+          EG_PROJECT_RUNNER_URL: ${{ vars.EG_PROJECT_RUNNER_URL }}
+          EG_RUNNER_KEY: ${{ secrets.EG_RUNNER_KEY }}
           EG_MODEL: ${{ vars.EG_MODEL }}
           EG_MODEL_URL: ${{ vars.EG_MODEL_URL }}
           EG_FORMAT: ${{ vars.EG_FORMAT }}
@@ -40,7 +42,7 @@ jobs:
           EG_GITHUB_WRITE_TOKEN: ${{ inputs.publish && secrets.EG_GITHUB_WRITE_TOKEN || '' }}
           EG_GITLAB_WRITE_TOKEN: ${{ inputs.publish && secrets.EG_GITLAB_WRITE_TOKEN || '' }}
         run: |
-          [[ "$CONTRACT" =~ ^(contracts|examples)/[a-zA-Z0-9_-]+\.json$ ]]
+          [[ "$CONTRACT" =~ ^(contracts|examples|projects)/[a-zA-Z0-9_-]+\.json$ ]]
           flags=()
           if [[ "$PUBLISH" == true ]]; then flags+=(--publish); fi
           python -m guard.cli "$CONTRACT" "${flags[@]}"

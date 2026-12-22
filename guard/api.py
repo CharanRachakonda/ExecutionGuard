@@ -1,12 +1,12 @@
 import json
 import os
-import secrets
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import BoundedSemaphore
+from time import perf_counter
 from uuid import uuid4
 
 import httpx
@@ -14,12 +14,15 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .domain import Change
+from .access import principal
+from .domain import Change, digest
+from .hooks import event
+from .jobs import parse, run
 from .model import Agent, ModelFailure, configured, identity, schema
+from .projects import Project, Repository, ready
 from .providers import bind, browser_connection, options
 from .reporting import allowed, publish
-from .repository import FileSource, Source, discover, load
-from .review import review
+from .repository import FileSource, Source, discover, load, load_project
 
 ROOT = Path(__file__).resolve().parent.parent
 DB = os.getenv("EG_DB", "reviews.sqlite")
@@ -43,7 +46,26 @@ async def startup(app):
     sql("CREATE TABLE IF NOT EXISTS events (n INTEGER PRIMARY KEY, job TEXT, body TEXT)")
     sql("CREATE INDEX IF NOT EXISTS events_by_job ON events(job,n)")
     sql("CREATE TABLE IF NOT EXISTS deliveries (job TEXT PRIMARY KEY, comment TEXT)")
-    sql("UPDATE jobs SET status='error',stage='Interrupted. Run again.' WHERE status='running'")
+    columns = {row["name"] for row in sql("PRAGMA table_info(jobs)")}
+    for column, definition in (
+        ("owner", "TEXT DEFAULT 'admin'"),
+        ("durable", "INTEGER DEFAULT 0"),
+        ("dedup", "TEXT"),
+    ):
+        if column not in columns:
+            sql("ALTER TABLE jobs ADD COLUMN " + column + " " + definition)
+    sql("CREATE UNIQUE INDEX IF NOT EXISTS deliveries_once ON jobs(dedup)")
+    sql(
+        "UPDATE jobs SET status='error', stage='Session expired. Reconnect and submit again.' WHERE stage='Queued' AND durable=0 AND status='running'"
+    )
+    sql(
+        "UPDATE jobs SET status='error',stage='Interrupted. Run again.' WHERE status='running' AND stage!='Queued'"
+    )
+    for row in sql(
+        "SELECT id,submission FROM jobs WHERE status='running' AND stage='Queued' AND durable=1"
+    ):
+        if SLOTS.acquire(blocking=False):
+            POOL.submit(work, row["id"], json.loads(row["submission"]), None)
     yield
 
 
@@ -53,25 +75,23 @@ app = FastAPI(lifespan=startup, docs_url=None, redoc_url=None, openapi_url=None)
 @app.middleware("http")
 async def protect(req: Request, call_next):
     if req.url.path.startswith("/api/"):
-        key = os.getenv("EG_TOKEN")
-        if key:
-            if not secrets.compare_digest(
-                req.headers.get("authorization", "").encode(),
-                ("Bearer " + key).encode(),
-            ):
-                return JSONResponse({"detail": "Enter the workspace access token."}, 401)
-        elif req.client.host not in {
-            "127.0.0.1",
-            "::1",
-            "testclient",
-        } or req.url.hostname not in {"localhost", "127.0.0.1", "::1", "testserver"}:
-            return JSONResponse({"detail": "Set EG_TOKEN for remote access."}, 403)
+        identity_pair = principal(req)
+        if not identity_pair:
+            return JSONResponse({"detail": "Enter the workspace access token."}, 401)
+        req.state.user, req.state.role = identity_pair
+        if req.method != "GET" and (
+            req.state.role == "auditor"
+            or (req.state.role != "admin" and req.url.path.endswith("/publish"))
+        ):
+            return JSONResponse({"detail": "This action requires a different workspace role."}, 403)
         if req.headers.get("sec-fetch-site") == "cross-site":
             return JSONResponse({"detail": "Cross-site API request refused."}, 403)
         if req.method == "POST":
             length = req.headers.get("content-length", "")
-            if not length.isdigit() or int(length) > 95000:
-                return JSONResponse({"detail": "Provide a request under 95 kB."}, 413)
+            if not length.isdigit() or int(length) > (
+                200000 if req.url.path == "/api/projects" else 95000
+            ):
+                return JSONResponse({"detail": "Request too large for this endpoint."}, 413)
             if req.headers.get("content-type", "").split(";")[0] != "application/json":
                 return JSONResponse({"detail": "JSON required."}, 415)
     response = await call_next(req)
@@ -83,8 +103,11 @@ async def protect(req: Request, call_next):
 
 
 @app.get("/api/config")
-def config():
+def config(request: Request):
     return dict(
+        account=dict(name=request.state.user, role=request.state.role),
+        projects=ready(),
+        project_example=json.loads((ROOT / "projects/directory.json").read_text()),
         model=configured(),
         providers=options(),
         roles={role: identity(role) for role in ("red", "blue", "tests", "repair")},
@@ -142,7 +165,10 @@ def check_provider(request: Request):
     return {"ok": True}
 
 
-def work(job, change, connection):
+def work(job, payload, connection):
+    start = perf_counter()
+    sql("UPDATE jobs SET stage='Analyzing' WHERE id=?", (job,))
+
     def progress(stage):
         sql("UPDATE jobs SET stage=? WHERE id=?", (stage + " complete", job))
 
@@ -151,8 +177,22 @@ def work(job, change, connection):
         sql("UPDATE jobs SET stage=? WHERE id=?", (event["role"] + " · " + event["kind"], job))
 
     try:
+        if payload.get("kind") == "hook":
+            progress("Webhook authentication")
+            loaded = load_project(Repository.model_validate(payload["source"]))
+            if loaded["revisions"][-1] != payload["expected"]:
+                raise ModelFailure("Head revision changed. Await the newer event.")
+            payload = {**loaded, **{k: payload[k] for k in ("mode", "generate", "policies")}}
+            sql(
+                "UPDATE jobs SET title=?, submission=? WHERE id=?",
+                (payload["title"], json.dumps(payload), job),
+            )
+        change = parse(payload)
+        retrieval_ms = round(1000 * (perf_counter() - start))
         with bind(connection):
-            report = review(change, progress, receive)
+            report = run(change, progress, receive)
+        report["phases_ms"]["Intake"] = retrieval_ms
+        report["total_ms"] = round(1000 * (perf_counter() - start))
         sql(
             "UPDATE jobs SET status=?,stage='Complete',report=? WHERE id=?",
             (report["status"], json.dumps(report), job),
@@ -180,37 +220,94 @@ def submit(change: Change, request: Request):
     connection = credentials(request)
     if not connection and not configured():
         raise HTTPException(422, "Connect an AI provider to start a live review.")
+    return enqueue(change.model_dump(), connection, request.state.user)
+
+
+def enqueue(payload, connection, owner, dedup=None):
+    if dedup and (record := sql("SELECT id FROM jobs WHERE dedup=?", (dedup,))):
+        return {"id": record[0]["id"], "duplicate": True}
     if not SLOTS.acquire(blocking=False):
         raise HTTPException(429, "Queue full. Try again shortly.")
     job = uuid4().hex
     try:
         sql(
-            "INSERT INTO jobs VALUES (?,?,?,'running','Analyzing',NULL,?)",
+            "INSERT INTO jobs(id,title,created,status,stage,submission,owner,durable,dedup) VALUES (?,?,?,'running','Queued',?,?,?,?)",
             (
                 job,
-                change.title,
+                payload.get("title", "Repository change"),
                 datetime.now(UTC).isoformat(),
-                change.model_dump_json(),
+                json.dumps(payload),
+                owner,
+                int(connection is None),
+                dedup,
             ),
         )
-        POOL.submit(work, job, change, connection)
+        POOL.submit(work, job, payload, connection)
+    except sqlite3.IntegrityError:
+        SLOTS.release()
+        if dedup and (row := sql("SELECT id FROM jobs WHERE dedup=?", (dedup,))):
+            return {"id": row[0]["id"], "duplicate": True}
+        raise
     except Exception:
         SLOTS.release()
         raise
     return {"id": job}
 
 
+@app.post("/api/project-import")
+def project_import(source: Repository):
+    try:
+        return load_project(source)
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise HTTPException(
+            422, "Check repository access, revision, language and folder size."
+        ) from exc
+
+
+@app.post("/api/projects", status_code=202)
+def submit_project(project: Project, request: Request):
+    if not ready():
+        raise HTTPException(422, "Configure an isolated project runner first.")
+    connection = credentials(request) if project.mode == "model" else None
+    if project.mode == "model" and not connection and not configured():
+        raise HTTPException(422, "Connect an AI provider first.")
+    return enqueue(project.model_dump(), connection, request.state.user)
+
+
+@app.post("/hooks/{provider}", status_code=202)
+async def hook(provider: str, request: Request):
+    chunks = bytearray()
+    async for chunk in request.stream():
+        if len(chunks) + len(chunk) > 2000000:
+            raise HTTPException(413)
+        chunks.extend(chunk)
+    data = event(provider, request.headers, bytes(chunks))
+    if not data:
+        return {"ignored": True}
+    if not ready() or (data["mode"] == "model" and not configured()):
+        raise HTTPException(503, "Configure project runner and server model.")
+    return enqueue(data, None, "webhook", digest([data["source"], data["expected"]]))
+
+
 @app.get("/api/reviews")
-def history():
-    return sql("SELECT id,title,created,status,stage FROM jobs ORDER BY created DESC LIMIT 100")
+def history(request: Request):
+    reviewer = request.state.role == "reviewer"
+    return sql(
+        "SELECT id,title,created,status,stage,owner FROM jobs "
+        + ("WHERE owner=? " if reviewer else "")
+        + "ORDER BY created DESC LIMIT 100",
+        (request.state.user,) if reviewer else (),
+    )
 
 
 @app.get("/api/reviews/{job}")
-def get(job: str):
+def get(job: str, request: Request):
     records = sql("SELECT * FROM jobs WHERE id=?", (job,))
     if not records:
         raise HTTPException(404, "Review not found.")
     record = records[0]
+    if request.state.role == "reviewer" and record["owner"] != request.state.user:
+        raise HTTPException(404, "Review not found.")
     for field in ("report", "submission"):
         if record[field]:
             record[field] = json.loads(record[field])
@@ -221,14 +318,22 @@ def get(job: str):
     record["delivery"] = delivery[0]["comment"] if delivery else None
     source = record["submission"].get("source")
     record["publishable"] = bool(
-        source and record["status"] == "verified" and allowed(Source.model_validate(source))
+        request.state.role == "admin"
+        and source
+        and record["status"] == "verified"
+        and record["submission"].get("mode", "model") == "model"
+        and allowed(
+            (
+                Repository if record["submission"].get("kind") == "project" else Source
+            ).model_validate(source)
+        )
     )
     return record
 
 
 @app.get("/api/reviews/{job}/feedback")
-def feedback(job: str):
-    record = get(job)
+def feedback(job: str, request: Request):
+    record = get(job, request)
     return {
         "status": record["status"],
         "findings": (record["report"] or {}).get("findings", []),
@@ -236,8 +341,8 @@ def feedback(job: str):
 
 
 @app.post("/api/reviews/{job}/publish")
-def send(job: str):
-    record = get(job)
+def send(job: str, request: Request):
+    record = get(job, request)
     if not record["publishable"]:
         raise HTTPException(409, "This review is not eligible for repository publication.")
     try:
@@ -245,7 +350,7 @@ def send(job: str):
     except sqlite3.IntegrityError as e:
         raise HTTPException(409, "Publication already requested.") from e
     try:
-        comment = publish(Change.model_validate(record["submission"]), record["report"])
+        comment = publish(parse(record["submission"]), record["report"])
     except (ValueError, httpx.HTTPError, KeyError) as e:
         # Do not automatically retry an ambiguous provider response.
         sql(
@@ -269,6 +374,7 @@ def demo():
 @app.get("/api/benchmark")
 def benchmark():
     data = json.loads((ROOT / "research/results.json").read_text())
+    data["external"] = json.loads((ROOT / "research/external-summary.json").read_text())
     data["comparison"] = json.loads((ROOT / "research/comparison.json").read_text())
     return data
 

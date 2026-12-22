@@ -15,3 +15,5 @@ private-run*.json
 lambda-stage-*/
 comparison.json
 !research/comparison.json
+users.json
+verified-feedback.json

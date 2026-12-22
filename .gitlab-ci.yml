@@ -1,0 +1,12 @@
+executionguard:
+  image: python:3.12-slim
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $EG_PROJECT_LANGUAGE && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID && $CI_COMMIT_REF_PROTECTED == "true"'
+  timeout: 25m
+  script:
+    - python -m pip install -r requirements.txt
+    - python -m guard.pipeline
+  artifacts:
+    when: always
+    paths: [verified-feedback.json]
+    expire_in: 7 days

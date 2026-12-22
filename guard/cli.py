@@ -2,10 +2,8 @@ import argparse
 import json
 from pathlib import Path
 
-from .domain import Change
+from .jobs import parse, run
 from .reporting import publish
-from .repository import Source, load
-from .review import review
 
 
 def main():
@@ -19,10 +17,8 @@ def main():
     )
     args = parser.parse_args()
     payload = json.loads(args.file.read_text())
-    if payload.get("source"):
-        payload.update(load(Source.model_validate(payload.pop("source"))))
-    change = Change.model_validate(payload)
-    report = review(change)
+    change = parse(payload, fetch=True)
+    report = run(change)
     if args.publish and report["findings"]:
         publish(change, report)
     if args.audit:

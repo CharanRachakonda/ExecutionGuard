@@ -9,6 +9,7 @@ COPY requirements.txt .
 RUN apt-get update && apt-get install -y --no-install-recommends libseccomp2 && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir -r requirements.txt && mkdir /data && chown 10001:10001 /data
 COPY --chown=10001:10001 guard/ guard/
 COPY --chown=10001:10001 examples/ examples/
+COPY --chown=10001:10001 projects/ projects/
 COPY --chown=10001:10001 research/ research/
 COPY --from=ui --chown=10001:10001 /ui/dist web/dist
 ENV EG_DB=/data/reviews.sqlite PYTHONDONTWRITEBYTECODE=1

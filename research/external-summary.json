@@ -1,0 +1,84 @@
+{
+  "observations": 152,
+  "metrics": {
+    "candidate": {
+      "tp": 76,
+      "fp": 76,
+      "fn": 0,
+      "tn": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6666666666666666,
+      "coverage": 1.0
+    },
+    "debated": {
+      "tp": 76,
+      "fp": 76,
+      "fn": 0,
+      "tn": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6666666666666666,
+      "coverage": 1.0
+    },
+    "head_only": {
+      "tp": 76,
+      "fp": 0,
+      "fn": 0,
+      "tn": 76,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "coverage": 0.5
+    },
+    "reproduced": {
+      "tp": 76,
+      "fp": 0,
+      "fn": 0,
+      "tn": 76,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "coverage": 0.5
+    },
+    "first": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 76,
+      "tn": 76,
+      "precision": null,
+      "recall": 0.0,
+      "f1": 0.0,
+      "coverage": 0.0
+    },
+    "released": {
+      "tp": 46,
+      "fp": 0,
+      "fn": 30,
+      "tn": 76,
+      "precision": 1.0,
+      "recall": 0.6052631578947368,
+      "f1": 0.7540983606557377,
+      "coverage": 0.3026315789473684
+    }
+  },
+  "comparisons": [
+    {
+      "left": "reproduced",
+      "right": "released",
+      "groups": 76,
+      "recall_delta": -0.39473684210526316,
+      "bootstrap95": [
+        -0.5,
+        -0.2894736842105263
+      ]
+    }
+  ],
+  "median_ms": 50.0,
+  "p95_ms": 195,
+  "suppressed": 30,
+  "hidden_pass": 46,
+  "hidden_checked": 46,
+  "logged_calls": 0,
+  "estimated_inference_usd": 0
+}

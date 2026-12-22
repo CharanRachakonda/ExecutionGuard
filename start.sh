@@ -16,4 +16,8 @@ fi
 if [ ! -f web/dist/index.html ]; then
     (cd web && npm ci && npm run build)
 fi
+if [ "${1:-}" = "--projects" ] && [ -z "${EG_PROJECT_RUNNER_URL:-}" ]; then
+    docker build -f Dockerfile.projects -t executionguard-projects:1 .
+    export EG_PROJECT_DOCKER=1
+fi
 exec .venv/bin/python -m uvicorn guard.api:app --host 127.0.0.1 --port "${PORT:-3000}" --no-proxy-headers

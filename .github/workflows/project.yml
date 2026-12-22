@@ -1,0 +1,42 @@
+name: Project review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: project-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    if: vars.EG_PROJECT_LANGUAGE != '' && github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: docker build -f Dockerfile.projects -t executionguard-projects:1 .
+      - name: Compare pinned revisions with existing tests
+        env:
+          EG_GITHUB_TOKEN: ${{ github.token }}
+          EG_REPOS: github/${{ github.repository }}
+          EG_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EG_HEAD: ${{ github.event.pull_request.head.sha }}
+          EG_PROJECT_DOCKER: "1"
+          EG_PROJECT_LANGUAGE: ${{ vars.EG_PROJECT_LANGUAGE }}
+          EG_PROJECT_PATH: ${{ vars.EG_PROJECT_PATH }}
+          EG_PROJECT_MODE: verify
+        run: python -m guard.pipeline
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('verified-feedback.json') != ''
+        with:
+          name: verified-feedback
+          path: verified-feedback.json
+          retention-days: 7

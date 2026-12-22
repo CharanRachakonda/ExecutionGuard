@@ -10,6 +10,10 @@ Parameters:
   ModelKey:
     Type: String
     NoEcho: true
+  ProjectRunnerURL:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^https://.+"
   RunnerURL:
     Type: String
     AllowedPattern: 'https://.+'
@@ -31,4 +35,74 @@ Resources:
           EG_MODEL_URL: !Ref ModelURL
           EG_MODEL_KEY: !Ref ModelKey
           EG_RUNNER_URL: !Ref RunnerURL
+          EG_PROJECT_RUNNER_URL: !Ref ProjectRunnerURL
           EG_RUNNER_KEY: !Ref RunnerKey
+  ReviewFailures:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+  ReviewQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      VisibilityTimeout: 5400
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ReviewFailures.Arn
+        maxReceiveCount: 3
+  Reports:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireResults
+            Status: Enabled
+            ExpirationInDays: 30
+  QueuedReview:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: guard.serverless.queue_handler
+      Runtime: python3.12
+      MemorySize: 512
+      Timeout: 900
+      Policies:
+        - SQSPollerPolicy:
+            QueueName: !GetAtt ReviewQueue.QueueName
+        - Statement:
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub '${Reports.Arn}/verified/*'
+      Events:
+        OnMessage:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ReviewQueue.Arn
+            BatchSize: 1
+            ScalingConfig:
+              MaximumConcurrency: 2
+      Environment:
+        Variables:
+          EG_RESULTS_BUCKET: !Ref Reports
+          EG_MODEL: !Ref Model
+          EG_MODEL_URL: !Ref ModelURL
+          EG_MODEL_KEY: !Ref ModelKey
+          EG_RUNNER_URL: !Ref RunnerURL
+          EG_PROJECT_RUNNER_URL: !Ref ProjectRunnerURL
+          EG_RUNNER_KEY: !Ref RunnerKey
+Outputs:
+  QueueURL:
+    Value: !Ref ReviewQueue
+  FeedbackBucket:
+    Value: !Ref Reports
