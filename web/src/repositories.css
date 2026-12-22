@@ -1,0 +1,163 @@
+.repos {
+  max-width: 1040px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.repos .panel {
+  margin: 20px 0;
+}
+.repos p,
+.repos ol {
+  line-height: 1.65;
+  color: var(--muted);
+  margin: 10px 0 16px;
+}
+.repoActions,
+.repoChoice,
+.repoJob,
+.repoNote,
+.repoSummary > div,
+.repos a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.repoActions {
+  flex-wrap: wrap;
+}
+.repoActions h2 {
+  margin-right: auto;
+}
+.repos a,
+.repos [role="status"],
+.repoBadge,
+.githubSignin {
+  color: #08776a;
+  font-weight: 600;
+}
+.repoSummary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+.repoSummary > div {
+  padding: 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.repoSummary svg,
+.repos h2 svg {
+  color: var(--accent);
+  width: 22px;
+  height: 22px;
+}
+.repoSummary strong {
+  display: block;
+  color: var(--ink);
+  margin-top: 5px;
+  font-size: 16px;
+}
+.repoNote,
+.repos [role="status"],
+.repos [role="alert"],
+.repoBadge {
+  padding: 12px 16px;
+  background: #eaf6f2;
+  border-radius: 10px;
+}
+.repos [role="alert"] {
+  background: #fff2ed;
+  position: sticky;
+  bottom: 12px;
+}
+.repoBadge {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.repos .repoChoice,
+.repoJob {
+  width: 100%;
+  margin: 10px 0;
+  white-space: normal;
+  text-align: left;
+  padding: 12px;
+}
+.repoJob {
+  background: #f6f8fb;
+  border-radius: 8px;
+}
+.repoJob span,
+.repoChoice small {
+  margin-left: auto;
+  max-width: 40%;
+}
+.ruleFields {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 16px;
+}
+.ruleFields label {
+  min-width: 0;
+}
+.repos .ruleLine {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  margin: 0;
+}
+.ruleLine input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.ruleLine small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
+}
+.githubSignin {
+  margin-left: 16px;
+}
+@media (max-width: 1190px) {
+  .nav {
+    gap: 14px;
+  }
+  nav {
+    gap: 12px;
+  }
+  nav a svg {
+    display: none;
+  }
+}
+@media (max-width: 810px) {
+  .repoSummary,
+  .ruleFields {
+    grid-template-columns: 1fr;
+  }
+  .repoSummary > div {
+    padding: 10px 16px;
+  }
+  .repoSummary strong {
+    font-size: 14px;
+    margin: 0 0 0 8px;
+    display: inline;
+  }
+  .repos .heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .repos .panel {
+    padding: 18px;
+  }
+  .nav nav {
+    overflow-x: auto;
+    gap: 13px;
+  }
+}

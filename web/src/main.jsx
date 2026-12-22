@@ -1,3 +1,4 @@
+import { Repositories } from "./repositories";
 import { Projects, ProjectReport } from "./projects";
 import { api } from "./api.js";
 import { Team, Timeline, Delivery } from "./team";
@@ -1193,6 +1194,7 @@ function Benchmark() {
   );
 }
 function App() {
+  const [login, allowLogin] = useState(false);
   const [project, updateProject] = useState(null);
   const [connected, saveConnection] = useState(null),
     [selecting, selectProvider] = useState(false);
@@ -1216,7 +1218,14 @@ function App() {
         setup(c);
         set(draft(c.examples[0]));
       })
-      .catch(err);
+      .catch((e) => {
+        err(e);
+        if (e.needsToken)
+          fetch("/healthz")
+            .then((r) => r.json())
+            .then((d) => allowLogin(d.github_login === true))
+            .catch(() => {});
+      });
     return () => window.removeEventListener("hashchange", change);
   }, []);
   if (error && !error.needsToken)
@@ -1256,6 +1265,11 @@ function App() {
             </small>
           </label>
           <button className="primary">Connect</button>
+          {login && (
+            <a className="githubSignin" href="/github/login">
+              Sign in with GitHub
+            </a>
+          )}
         </form>
       </main>
     );
@@ -1285,6 +1299,9 @@ function App() {
             {[
               ["new", "New review", GitCompareArrows],
               ["projects", "Projects", Layers],
+              ...(config.account.role === "admin"
+                ? [["repositories", "Repositories", GitBranch]]
+                : []),
               ["history", "History", History],
               ["benchmark", "Benchmark", ChartNoAxesCombined],
             ]
@@ -1333,6 +1350,8 @@ function App() {
       <main>
         {readOnly && !route.startsWith("review/") && route !== "benchmark" ? (
           <List go={go} />
+        ) : route === "repositories" && config.account.role === "admin" ? (
+          <Repositories />
         ) : route === "projects" ? (
           <Projects
             project={project}
@@ -1388,9 +1407,12 @@ function App() {
           <p>
             Workspace · {config.account.name} · {config.account.role}
           </p>
-          {sessionStorage.egKey && (
+          {(sessionStorage.egKey ||
+            config.account.name.startsWith("github-")) && (
             <button
-              onClick={() => {
+              onClick={async () => {
+                if (config.account.name.startsWith("github-"))
+                  await api("github/logout", {});
                 sessionStorage.removeItem("egKey");
                 location.replace(location.pathname);
                 location.reload();

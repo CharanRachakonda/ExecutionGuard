@@ -15,4 +15,4 @@ COPY --from=ui --chown=10001:10001 /ui/dist web/dist
 ENV EG_DB=/data/reviews.sqlite PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001
 EXPOSE 3000
-CMD ["python","-m","uvicorn","guard.api:app","--host","0.0.0.0","--port","3000","--no-proxy-headers"]
+CMD ["python","-m","uvicorn","guard.api:app","--host","0.0.0.0","--port","3000","--no-proxy-headers","--no-access-log"]

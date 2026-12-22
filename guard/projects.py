@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -142,7 +143,42 @@ def ready():
     return (
         bool(os.getenv("EG_PROJECT_RUNNER_URL") and os.getenv("EG_RUNNER_KEY"))
         or os.getenv("EG_PROJECT_DOCKER") == "1"
+        or os.getenv("EG_HOSTED_PYTHON") == "1"
     )
+
+
+def python_only():
+    return (
+        os.getenv("EG_HOSTED_PYTHON") == "1"
+        and os.getenv("EG_PROJECT_DOCKER") != "1"
+        and not os.getenv("EG_PROJECT_RUNNER_URL")
+    )
+
+
+def hosted_run(data):
+    if data.language != "python":
+        return {"status": "error", "detail": "Configure a Docker runner for this language."}
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                "-S",
+                str(Path(__file__).with_name("lite_worker.py").resolve()),
+            ],
+            input=data.model_dump_json(),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            env={},
+            cwd="/",
+        )
+        if result.returncode == 0:
+            return json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return {"status": "error", "detail": "Hosted Python stopped or isolation is unavailable."}
 
 
 def docker_run(data):
@@ -221,7 +257,7 @@ def run_test(language, files, path, code):
             if raw["key"] != key:
                 raise ValueError
         else:
-            raw = docker_run(data)
+            raw = hosted_run(data) if python_only() else docker_run(data)
         if raw["status"] in ("pass", "failed", "build_failed", "error") and isinstance(
             raw["detail"], str
         ):

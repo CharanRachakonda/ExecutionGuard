@@ -14,12 +14,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import github_app as gh
+from . import monitors
 from .access import principal
 from .domain import Change, digest
 from .hooks import event
 from .jobs import parse, run
 from .model import Agent, ModelFailure, configured, identity, schema
-from .projects import Project, Repository, ready
+from .projects import Project, Repository, python_only, ready
 from .providers import bind, browser_connection, groq_models, options
 from .reporting import allowed, publish
 from .repository import FileSource, Source, discover, load, load_project
@@ -46,11 +48,13 @@ async def startup(app):
     sql("CREATE TABLE IF NOT EXISTS events (n INTEGER PRIMARY KEY, job TEXT, body TEXT)")
     sql("CREATE INDEX IF NOT EXISTS events_by_job ON events(job,n)")
     sql("CREATE TABLE IF NOT EXISTS deliveries (job TEXT PRIMARY KEY, comment TEXT)")
+    monitors.setup(sql)
     columns = {row["name"] for row in sql("PRAGMA table_info(jobs)")}
     for column, definition in (
         ("owner", "TEXT DEFAULT 'admin'"),
         ("durable", "INTEGER DEFAULT 0"),
         ("dedup", "TEXT"),
+        ("github_event", "TEXT"),
     ):
         if column not in columns:
             sql("ALTER TABLE jobs ADD COLUMN " + column + " " + definition)
@@ -75,10 +79,14 @@ app = FastAPI(lifespan=startup, docs_url=None, redoc_url=None, openapi_url=None)
 @app.middleware("http")
 async def protect(req: Request, call_next):
     if req.url.path.startswith("/api/"):
-        identity_pair = principal(req)
+        identity_pair = gh.principal(req, sql) or principal(req)
         if not identity_pair:
             return JSONResponse({"detail": "Enter the workspace access token."}, 401)
         req.state.user, req.state.role = identity_pair
+        if req.state.role != "admin" and (
+            req.url.path.startswith("/api/github") or req.url.path.endswith("/apply")
+        ):
+            return JSONResponse({"detail": "Administrator access required."}, 403)
         if req.method != "GET" and (
             req.state.role == "auditor"
             or (req.state.role != "admin" and req.url.path.endswith("/publish"))
@@ -98,6 +106,7 @@ async def protect(req: Request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'"
     )
+    response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -107,6 +116,7 @@ def config(request: Request):
     return dict(
         account=dict(name=request.state.user, role=request.state.role),
         projects=ready(),
+        python_only=python_only(),
         project_example=json.loads((ROOT / "projects/directory.json").read_text()),
         model=configured(),
         providers=options(),
@@ -175,6 +185,7 @@ def check_provider(request: Request):
 
 def work(job, payload, connection):
     start = perf_counter()
+    app_event = payload if payload.get("kind") == "hook" and payload.get("installation") else None
 
     def progress(stage):
         sql("UPDATE jobs SET stage=? WHERE id=?", (stage + " complete", job))
@@ -187,7 +198,26 @@ def work(job, payload, connection):
         sql("UPDATE jobs SET stage='Analyzing' WHERE id=?", (job,))
         if payload.get("kind") == "hook":
             progress("Webhook authentication")
-            loaded = load_project(Repository.model_validate(payload["source"]))
+            if app_event:
+                monitor = monitors.active(sql, app_event)
+                if (
+                    not monitor
+                    or monitor.repair != (payload["mode"] == "model")
+                    or monitor.generate != payload["generate"]
+                ):
+                    raise ModelFailure("Monitoring settings changed. Request another review.")
+                try:
+                    loaded = gh.snapshot(monitor, app_event)
+                except (ValueError, KeyError, TypeError, httpx.HTTPError):
+                    raise ModelFailure(
+                        "Cannot verify this revision. Check the branch, GitHub App permissions and selected folder."
+                    ) from None
+                if not loaded["tests"] and not payload["generate"]:
+                    raise ModelFailure(
+                        "No preservation tests found. Include tests in the folder or enable AI test generation."
+                    )
+            else:
+                loaded = load_project(Repository.model_validate(payload["source"]))
             if loaded["revisions"][-1] != payload["expected"]:
                 raise ModelFailure("Head revision changed. Await the newer event.")
             payload = {**loaded, **{k: payload[k] for k in ("mode", "generate", "policies")}}
@@ -201,6 +231,8 @@ def work(job, payload, connection):
             report = run(change, progress, receive)
         report["phases_ms"]["Intake"] = retrieval_ms
         report["total_ms"] = round(1000 * (perf_counter() - start))
+        if app_event:
+            monitors.auto_comment(sql, job, app_event, change, report)
         sql(
             "UPDATE jobs SET status=?,stage='Complete',report=? WHERE id=?",
             (report["status"], json.dumps(report), job),
@@ -239,7 +271,7 @@ def enqueue(payload, connection, owner, dedup=None):
     job = uuid4().hex
     try:
         sql(
-            "INSERT INTO jobs(id,title,created,status,stage,submission,owner,durable,dedup) VALUES (?,?,?,'running','Queued',?,?,?,?)",
+            "INSERT INTO jobs(id,title,created,status,stage,submission,owner,durable,dedup,github_event) VALUES (?,?,?,'running','Queued',?,?,?,?,?)",
             (
                 job,
                 payload.get("title", "Repository change"),
@@ -248,6 +280,7 @@ def enqueue(payload, connection, owner, dedup=None):
                 owner,
                 int(connection is None),
                 dedup,
+                json.dumps(payload) if owner == "webhook" and payload.get("installation") else None,
             ),
         )
         POOL.submit(work, job, payload, connection)
@@ -276,6 +309,10 @@ def project_import(source: Repository):
 def submit_project(project: Project, request: Request):
     if not ready():
         raise HTTPException(422, "Configure an isolated project runner first.")
+    if python_only() and project.language != "python":
+        raise HTTPException(
+            422, "This host runs Python projects. Configure Docker for other languages."
+        )
     connection = credentials(request) if project.mode == "model" else None
     if project.mode == "model" and not connection and not configured():
         raise HTTPException(422, "Connect an AI provider first.")
@@ -289,12 +326,28 @@ async def hook(provider: str, request: Request):
         if len(chunks) + len(chunk) > 2000000:
             raise HTTPException(413)
         chunks.extend(chunk)
-    data = event(provider, request.headers, bytes(chunks))
+    handler = (
+        (lambda data, headers: monitors.app_event(data, headers, sql)) if gh.configured() else None
+    )
+    data = event(provider, request.headers, bytes(chunks), handler)
     if not data:
         return {"ignored": True}
     if not ready() or (data["mode"] == "model" and not configured()):
         raise HTTPException(503, "Configure project runner and server model.")
-    return enqueue(data, None, "webhook", digest([data["source"], data["expected"]]))
+    return enqueue(
+        data,
+        None,
+        "webhook",
+        digest(
+            [
+                data["source"],
+                data["expected"],
+                data.get("branch"),
+                data.get("before"),
+                data.get("installation"),
+            ]
+        ),
+    )
 
 
 @app.get("/api/reviews")
@@ -325,8 +378,23 @@ def get(job: str, request: Request):
     delivery = sql("SELECT comment FROM deliveries WHERE job=?", (job,))
     record["delivery"] = delivery[0]["comment"] if delivery else None
     source = record["submission"].get("source")
-    record["publishable"] = bool(
-        request.state.role == "admin"
+    origin = record.pop("github_event", None)
+    origin = json.loads(origin) if origin else None
+    rule = monitors.active(sql, origin)
+    app_pr = bool(
+        rule
+        and rule.repair
+        and not origin.get("branch")
+        and request.state.role == "admin"
+        and record["status"] == "verified"
+    )
+    record["app_pr"] = app_pr
+    applied = sql("SELECT result FROM github_applied WHERE job=?", (job,))
+    record["applied"] = applied[0]["result"] if applied else None
+    record["can_apply"] = bool(app_pr and rule.apply and not applied)
+    record["publishable"] = app_pr or bool(
+        not origin
+        and request.state.role == "admin"
         and source
         and record["status"] == "verified"
         and record["submission"].get("mode", "model") == "model"
@@ -358,7 +426,14 @@ def send(job: str, request: Request):
     except sqlite3.IntegrityError as e:
         raise HTTPException(409, "Publication already requested.") from e
     try:
-        comment = publish(parse(record["submission"]), record["report"])
+        change = parse(record["submission"])
+        if record["app_pr"]:
+            rule = monitors.lookup(sql, change.source.repo)
+            if not rule or not rule.enabled:
+                raise ValueError
+            comment = monitors.comment(rule, change, record["report"])
+        else:
+            comment = publish(change, record["report"])
     except (ValueError, httpx.HTTPError, KeyError) as e:
         # Do not automatically retry an ambiguous provider response.
         sql(
@@ -369,6 +444,41 @@ def send(job: str, request: Request):
         ) from e
     sql("UPDATE deliveries SET comment=? WHERE job=?", (comment, job))
     return {"comment": comment}
+
+
+@app.post("/api/reviews/{job}/apply")
+def apply(job: str, request: Request, approval: dict):
+    record = get(job, request)
+    if (
+        not record["can_apply"]
+        or approval.get("confirm") is not True
+        or approval.get("head") != record["submission"]["revisions"][1]
+    ):
+        raise HTTPException(409, "Confirm the current verified PR revision before applying a fix.")
+    change = parse(record["submission"])
+    rule = monitors.lookup(sql, change.source.repo)
+    if not rule:
+        raise HTTPException(409, "Repository disconnected.")
+    try:
+        sql("INSERT INTO github_applied VALUES (?,?)", (job, "Pending confirmation"))
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "A commit was already requested.") from None
+    try:
+        sha = gh.apply_fix(rule, change, record["report"])
+    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+        sql(
+            "UPDATE github_applied SET result=? WHERE job=?",
+            ("Check the branch before retrying", job),
+        )
+        raise HTTPException(
+            409,
+            "Could not confirm a commit. Check permissions, PR state and current head on GitHub.",
+        ) from None
+    sql("UPDATE github_applied SET result=? WHERE job=?", (sha, job))
+    return {"sha": sha}
+
+
+monitors.routes(app, sql)
 
 
 @app.get("/api/demo")

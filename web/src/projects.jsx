@@ -1,3 +1,4 @@
+import { ApplyFix } from "./repositories";
 import React, { useState } from "react";
 import {
   ArrowLeft,
@@ -113,6 +114,12 @@ export function Projects({ config, connected, connect, go, project, update }) {
         <div>
           <h1>Project review</h1>
           <p>Compare modules, replay existing tests and verify a repair.</p>
+          {config.python_only && (
+            <p>
+              Hosted Python · Use unittest and self-contained modules. Other
+              languages require a Docker runner.
+            </p>
+          )}
         </div>
         <div className="actions">
           <button onClick={() => load(config.project_example)}>
@@ -198,7 +205,11 @@ export function Projects({ config, connected, connect, go, project, update }) {
               onChange={(e) => change({ ...repo, language: e.target.value })}
             >
               {Object.entries(languages).map(([k, v]) => (
-                <option key={k} value={k}>
+                <option
+                  disabled={config.python_only && k !== "python"}
+                  key={k}
+                  value={k}
+                >
                   {v}
                 </option>
               ))}
@@ -244,7 +255,11 @@ export function Projects({ config, connected, connect, go, project, update }) {
               onChange={(e) => patch({ language: e.target.value })}
             >
               {Object.entries(languages).map(([k, v]) => (
-                <option key={k} value={k}>
+                <option
+                  disabled={config.python_only && k !== "python"}
+                  key={k}
+                  value={k}
+                >
                   {v}
                 </option>
               ))}
@@ -361,7 +376,8 @@ export function Projects({ config, connected, connect, go, project, update }) {
         </div>
         <p>
           Test format · {runners[p.language]}. Each test file runs separately
-          with the source files in a fresh container.
+          with the source files in a fresh{" "}
+          {config.python_only ? "Python process" : "container"}.
         </p>
       </section>
       <section className="panel">
@@ -548,6 +564,7 @@ export function ProjectReport({ job, edit, download }) {
           <>
             <h2>Suggested patch</h2>
             <pre>{r.findings[0].patch}</pre>
+            <ApplyFix job={job} />
             <Delivery
               job={job}
               send={() => api("reviews/" + job.id + "/publish", {})}

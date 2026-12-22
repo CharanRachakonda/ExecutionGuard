@@ -42,13 +42,17 @@ def extract(file, target):
     return ast.get_source_segment(code, fns[0]) + "\n"
 
 
-def session(source):
+def session(source, token=None):
     gh = source.provider == "github"
     if gh and source.repo.count("/") != 1:
         raise ValueError("Invalid repository path.")
     allowed = os.getenv("EG_REPOS", "").split(",")
     headers = {}
-    if source.provider + "/" + source.repo in allowed and (
+    if token:
+        if not gh:
+            raise ValueError("Expected GitHub.")
+        headers["Authorization"] = "Bearer " + token
+    elif source.provider + "/" + source.repo in allowed and (
         token := os.getenv("EG_" + source.provider.upper() + "_TOKEN")
     ):
         headers["Authorization"] = "Bearer " + token
@@ -155,9 +159,13 @@ def is_test(path):
     ) and not name.endswith((".h", ".hpp"))
 
 
-def load_project(source: Repository):
+def load_project(source: Repository, *, token=None, before=None):
     """Fetch the complete selected source subtree at two pinned commits."""
-    base, head, title, get = session(source)
+    base, head, title, get = session(source, token) if token else session(source)
+    if before and before != "0" * 40:
+        if not re.fullmatch("[a-f0-9]{40}", before):
+            raise ValueError("Invalid base.")
+        base = before
     gh = source.provider == "github"
     prefix = source.directory + "/" if source.directory else ""
     cached = {}

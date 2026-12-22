@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: executionguard
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: feature/stage-ii-integration
+    healthCheckPath: /healthz
+    envVars:
+      - key: EG_TOKEN
+        generateValue: true
+      - key: EG_GITHUB_OWNER_ID
+        sync: false
+      - key: EG_HOSTED_PYTHON
+        value: "1"
+      - key: EG_APP_SEAL
+        generateValue: true

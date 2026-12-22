@@ -25,14 +25,11 @@ def feedback(report):
     }
 
 
-def publish(change: Change | Project, report):
+def validate_evidence(change: Change | Project, report, current):
     if not change.source or not feedback(report)["findings"] or change.mode != "model":
         raise ValueError("Only verified agent reviews of repository imports may be published.")
     project = isinstance(change, Project)
-    source = change.source if project else Source.model_validate(change.source)
-    if not allowed(source):
-        raise ValueError("Enable this PR or MR repository and configure a write credential.")
-    current = load_project(source) if project else load(source)
+    source = change.source
     fields = (
         ("base", "head", "tests", "intent", "revisions")
         if project
@@ -53,6 +50,24 @@ def publish(change: Change | Project, report):
             x["suite"] != report["suite"] or x["revisions"] != f["revisions"] for x in records
         ):
             raise ValueError("Publication does not match the verified project.")
+
+
+def publish(change: Change | Project, report, *, app_token=None):
+    project = isinstance(change, Project)
+    source = change.source if project else Source.model_validate(change.source)
+    if not source or len(source.ref) == 40:
+        raise ValueError("A pull request or merge request is required.")
+    if app_token:
+        if not project or source.provider != "github":
+            raise ValueError("Only GitHub project reviews support app delivery.")
+        current = load_project(source, token=app_token)
+    else:
+        if not allowed(source):
+            raise ValueError("Enable this PR or MR repository and configure a write credential.")
+        current = load_project(source) if project else load(source)
+    validate_evidence(change, report, current)
+    records = report["findings"]
+    f = records[0]
     # Avoid forwarding arbitrary agent prose, descriptions or unrelated review data.
     path = (source.directory or ".") if project else source.path
     revision = change.revisions[-1] if project else current["origin"].split()[-1]
@@ -77,7 +92,7 @@ def publish(change: Change | Project, report):
         url,
         headers={
             "Authorization": "Bearer "
-            + os.environ["EG_" + source.provider.upper() + "_WRITE_TOKEN"]
+            + (app_token or os.environ["EG_" + source.provider.upper() + "_WRITE_TOKEN"])
         },
         json={"body": body},
         timeout=15,

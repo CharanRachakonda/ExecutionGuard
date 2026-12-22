@@ -77,6 +77,8 @@ Use trusted changes only. Docker requests offline, non-root containers with temp
 
 ## Event-driven reviews
 
+For GitHub, use the [Repositories dashboard and private App](GITHUB_APP.md) for per-repository controls and optional verified comments. The following environment-only integration is also supported.
+
 Enable only on trusted repositories. Webhooks use the server's read credentials and model quota. Set EG_REPOS, a project runner and the model settings in the [README](README.md). Configure only the provider you use.
 
 - GitHub sends JSON pull request events to `/hooks/github`. Configure the same strong secret in GitHub and EG_GITHUB_WEBHOOK_SECRET. The service checks the SHA-256 HMAC over the original body.

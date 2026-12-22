@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from .projects import Repository
 
 
-def event(provider, headers, body):
+def event(provider, headers, body, app_handler=None):
     if provider not in ("github", "gitlab"):
         raise HTTPException(404)
     secret = os.getenv("EG_" + provider.upper() + "_WEBHOOK_SECRET")
@@ -28,6 +28,8 @@ def event(provider, headers, body):
         raise HTTPException(401, "Signature rejected.")
     try:
         data = json.loads(body)
+        if github and app_handler and data.get("installation"):
+            return app_handler(data, headers)
         if github:
             if headers.get("x-github-event") != "pull_request" or data.get("action") not in (
                 "opened",

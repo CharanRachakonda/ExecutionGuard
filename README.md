@@ -2,6 +2,10 @@
 
 ExecutionGuard compares revisions, runs a Red and Blue debate and tests proposed repairs. The verifier releases a finding only after reproducing a regression and replaying the repair. The app supports GitHub and GitLab, manual submissions, hosted model APIs and isolated test runs.
 
+## Monitor GitHub repositories
+
+Open **Repositories** as an admin to register a private GitHub App, select repositories and enable signed PR or push reviews. [Setup, free hosting and encrypted configuration backups](GITHUB_APP.md). Automatic comments are opt-in and every repair commit requires approval.
+
 ## Run the full app
 
 On Linux or Windows with WSL2, install Python 3.11 or 3.12, venv, libseccomp2, Node 22, npm and Docker with Linux containers. From this checkout run
