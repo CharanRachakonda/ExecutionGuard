@@ -17,3 +17,19 @@ jobs:
       - run: npm ci && npm test && npm run build
         working-directory: web
       - run: python -m unittest discover -s tests -v
+  project-runners:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: docker build -f Dockerfile.projects -t executionguard-projects:1 .
+      - run: python -m unittest discover -s tests -p test_languages.py -v
+        env:
+          EG_INTEGRATION: "1"
+          EG_PROJECT_DOCKER: "1"
