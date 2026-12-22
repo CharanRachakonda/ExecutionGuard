@@ -64,3 +64,19 @@ test("only a confirmed connection can enable live reviews", async () => {
   );
   assert.deepEqual(await readResponse(Response.json([]), "reviews"), []);
 });
+
+test("only display a nonempty list of Groq model IDs", async () => {
+  for (const bad of [
+    {},
+    { models: [] },
+    { models: [null] },
+    { models: [""] },
+  ]) {
+    await assert.rejects(readResponse(Response.json(bad), "provider/models"));
+  }
+  const response = { models: ["openai/gpt-oss-120b"] };
+  assert.deepEqual(
+    await readResponse(Response.json(response), "provider/models"),
+    response,
+  );
+});

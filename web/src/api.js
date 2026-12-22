@@ -61,6 +61,13 @@ export async function readResponse(response, path) {
     error.needsToken = status === 401 && path === "config";
     throw error;
   }
+  if (
+    path === "provider/models" &&
+    (!Array.isArray(data.models) ||
+      !data.models.length ||
+      data.models.some((id) => typeof id !== "string" || !id.trim()))
+  )
+    throw invalid();
   if (path === "provider/check" && data.ok !== true) throw invalid();
   if (path === "config" && !data.examples?.length) throw invalid();
   return data;

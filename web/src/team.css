@@ -273,13 +273,24 @@
   height: 7px;
   border-radius: 100%;
 }
+.providerLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 10px;
+}
+.providerLinks .link {
+  font-size: 13px;
+  min-height: 24px;
+}
 .keyLink {
   display: inline-flex;
   gap: 6px;
   align-items: center;
   font-size: 13px;
   color: #08776a;
-  margin-top: 10px;
   font-weight: 570;
 }
 .keyLink svg {

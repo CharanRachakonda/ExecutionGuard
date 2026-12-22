@@ -20,6 +20,7 @@ The first launch installs Python packages and builds missing web assets. Press C
 
 1. Create a key with [Groq](https://console.groq.com/keys), [Google Gemini](https://aistudio.google.com/apikey) or [OpenAI](https://platform.openai.com/api-keys). Check the provider's model availability, billing and usage limits.
 2. Select **Connect AI provider** in the dashboard. Pick the provider, enter your key in the password field and keep the suggested model or enter another compatible model ID. The model needs chat completions and JSON object output.
+   For Groq, start with `openai/gpt-oss-120b` or try `openai/gpt-oss-20b`. Groq [retired the old Llama 3.3 default](https://console.groq.com/docs/deprecations) on Free and Developer plans. **List Groq models** uses your key to retrieve model IDs without sending code. The list may include models your project cannot use for chat. Choosing an entry updates the Model ID field.
 3. Click **Test & connect**. This sends a small synthetic request without your submitted code. It may consume quota. If the provider rejects the request, check the key, model access and remaining quota.
 4. Click **Start review** to run the example. Red and Blue debate the change. The test designer proposes checks and the repair role suggests fixes when a failure reproduces. Each uses its own instructions and context with the same hosted model by default. A review can make many billable requests. The selected runner and verifier check the evidence.
 
@@ -63,7 +64,7 @@ The default integration is read-only. To allow publication, configure the exact 
 | EG_DB | SQLite path, default reviews.sqlite |
 | EG_MODEL_URL, EG_MODEL, EG_MODEL_KEY | Full chat completions URL, model ID and optional key |
 | EG_RED_MODEL, EG_BLUE_MODEL, EG_TESTS_MODEL, EG_REPAIR_MODEL | Optional per-role IDs at the same endpoint. Roles use separate prompts and context. The default shares one model. |
-| EG_FORMAT | Set to schema for JSON Schema support. Otherwise uses JSON object mode. |
+| EG_FORMAT | Set to schema for JSON Schema support. Otherwise server requests use JSON object mode. The dashboard uses strict schemas for Groq GPT-OSS 20B and 120B. |
 | EG_REPOS | Comma-separated read allowlist such as github/owner/project,gitlab/group/project |
 | EG_GITHUB_TOKEN, EG_GITLAB_TOKEN | Read credentials scoped to the allowlist. Otherwise imports are anonymous. |
 | EG_PUBLISH_REPOS | Separate write allowlist in the same format |
@@ -75,7 +76,7 @@ Native mode inherits environment variables from the shell. Compose reads .env. T
 ```bash
 source .venv/bin/activate
 export EG_MODEL_URL=https://api.groq.com/openai/v1/chat/completions
-export EG_MODEL=llama-3.3-70b-versatile
+export EG_MODEL=openai/gpt-oss-120b
 read -rsp 'Groq API key ' EG_MODEL_KEY
 echo
 export EG_MODEL_KEY

@@ -5,7 +5,7 @@ from time import perf_counter
 
 import httpx
 
-from .providers import current
+from .providers import GROQ_DEFAULT, GROQ_GPT_OSS, PROVIDERS, current
 
 
 class ModelFailure(RuntimeError):
@@ -90,6 +90,16 @@ class Agent:
             {"role": "system", "content": system},
             {"role": "user", "content": json.dumps(context, ensure_ascii=False) + "\n" + task},
         ]
+        groq = connection.endpoint == PROVIDERS["groq"][1]
+        limit = {"repair": 4000, "tests": 1200}.get(self.role, 420)
+        generation = {"max_tokens": limit}
+        if groq and model in GROQ_GPT_OSS:
+            # Groq counts reasoning and visible output against one token budget.
+            generation = {
+                "reasoning_effort": "low",
+                "include_reasoning": False,
+                "max_completion_tokens": limit + 1024,
+            }
         for attempt in range(2):
             self.emit("thinking", self.role, task, claim, round_no)
             start = perf_counter()
@@ -101,11 +111,7 @@ class Agent:
                     json={
                         "model": model,
                         "temperature": 0,
-                        "max_tokens": 4000
-                        if self.role == "repair"
-                        else 1200
-                        if self.role == "tests"
-                        else 420,
+                        **generation,
                         "messages": messages,
                         "response_format": fmt,
                     },
@@ -144,6 +150,15 @@ class Agent:
                     402: "Check billing and remaining provider credits.",
                     400: "Check the model ID, context size and support for JSON output.",
                 }.get(status, "Check provider availability and model access.")
+                if groq and status in (400, 404):
+                    try:
+                        code = e.response.json()["error"]["code"]
+                    except (ValueError, TypeError, KeyError):
+                        code = None
+                    if status == 404 or code in ("model_decommissioned", "model_not_found"):
+                        detail = "Model unavailable for this Groq project. Use List Groq models and test a chat model."
+                        if model in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
+                            detail = f"Groq retired this model on Free and Developer plans. Try {GROQ_DEFAULT}."
                 source = "Provider" if self.role == "connection" else self.role
                 raise ModelFailure(f"{source} · HTTP {status}. {detail}") from e
             except httpx.HTTPError as e:

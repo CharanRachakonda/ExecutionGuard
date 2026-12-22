@@ -56,6 +56,96 @@ class ProviderTest(unittest.TestCase):
                 self.assertNotIn("shipping_fee", str(post.call_args.kwargs["json"]))
                 self.assertNotIn("fake-for-test", response.text)
 
+    def test_groq_chat_options(self):
+        groq = self.client.get("/api/config").json()["providers"][0]
+        self.assertEqual(groq["model"], "openai/gpt-oss-120b")
+        for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "custom-id"):
+            with patch(
+                "guard.model.httpx.post",
+                return_value=answer(PROVIDERS["groq"][1], {"status": "ready"}),
+            ) as post:
+                res = self.client.post(
+                    "/api/provider/check", json={}, headers=headers("groq") | {"X-EG-Model": model}
+                )
+            self.assertEqual(res.json(), {"ok": True})
+            request = post.call_args.kwargs["json"]
+            self.assertEqual(request["model"], model)
+            if model == "custom-id":
+                self.assertNotIn("reasoning_effort", request)
+                self.assertEqual(request["response_format"]["type"], "json_object")
+            else:
+                self.assertEqual(request["reasoning_effort"], "low")
+                self.assertTrue(request["response_format"]["json_schema"]["strict"])
+                self.assertNotIn("max_tokens", request)
+                self.assertGreater(request["max_completion_tokens"], 420)
+
+    def test_groq_model_list(self):
+        url = "https://api.groq.com/openai/v1/models"
+        rows = [
+            {"id": "other/chat"},
+            {"id": "old", "active": False},
+            {"id": "openai/gpt-oss-20b", "active": True},
+            {"id": "openai/gpt-oss-120b"},
+            {"id": "whisper-large-v3"},
+            {"id": "other/chat"},
+            {"id": "<html>"},
+            {"id": "fake-for-test-groq"},
+            None,
+        ]
+        result = httpx.Response(200, request=httpx.Request("GET", url), json={"data": rows})
+        with (
+            patch("guard.providers.httpx.get", return_value=result) as get,
+            patch("guard.model.httpx.post") as chat,
+        ):
+            for h in ({}, headers("gemini"), headers("openai")):
+                self.assertEqual(
+                    self.client.post("/api/provider/models", json={}, headers=h).status_code, 422
+                )
+            get.assert_not_called()
+            r = self.client.post("/api/provider/models", json={}, headers=headers("groq"))
+            get.assert_called_once_with(
+                url,
+                headers={"Authorization": "Bearer fake-for-test-groq"},
+                timeout=12,
+                follow_redirects=False,
+            )
+            chat.assert_not_called()
+        self.assertEqual(
+            r.json()["models"], ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "other/chat"]
+        )
+        self.assertNotIn(b"fake-for-test", self.db.read_bytes())
+
+    def test_groq_model_list_errors_are_private(self):
+        for status in (200, 302, 401, 403, 429, 500):
+            result = httpx.Response(
+                status,
+                request=httpx.Request("GET", "https://api.groq.com/openai/v1/models"),
+                text="private page fake-for-test-groq",
+            )
+            with patch("guard.providers.httpx.get", return_value=result):
+                r = self.client.post("/api/provider/models", json={}, headers=headers("groq"))
+            self.assertEqual(r.status_code, 422)
+            self.assertNotIn("private page", r.text)
+            self.assertNotIn("fake-for-test", r.text)
+
+    def test_retired_model_suggests_replacement_without_switching(self):
+        for status, code in ((404, "model_not_found"), (400, "model_decommissioned")):
+            result = httpx.Response(
+                status,
+                request=httpx.Request("POST", PROVIDERS["groq"][1]),
+                json={"error": {"code": code, "message": "private page"}},
+            )
+            with patch("guard.model.httpx.post", return_value=result) as post:
+                r = self.client.post(
+                    "/api/provider/check",
+                    json={},
+                    headers=headers("groq") | {"X-EG-Model": "llama-3.3-70b-versatile"},
+                )
+            post.assert_called_once()
+            self.assertEqual(r.status_code, 422)
+            self.assertIn("openai/gpt-oss-120b", r.text)
+            self.assertNotIn("private page", r.text)
+
     def test_fail_closed(self):
         with patch("guard.model.httpx.post") as post:
             self.assertEqual(self.client.post("/api/reviews", json=self.data).status_code, 422)

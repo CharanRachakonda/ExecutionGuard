@@ -20,7 +20,7 @@ from .hooks import event
 from .jobs import parse, run
 from .model import Agent, ModelFailure, configured, identity, schema
 from .projects import Project, Repository, ready
-from .providers import bind, browser_connection, options
+from .providers import bind, browser_connection, groq_models, options
 from .reporting import allowed, publish
 from .repository import FileSource, Source, discover, load, load_project
 
@@ -145,6 +145,14 @@ def fetch(source: Source):
 def credentials(request):
     try:
         return browser_connection(request.headers)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/provider/models")
+def provider_models(request: Request):
+    try:
+        return {"models": groq_models(credentials(request))}
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

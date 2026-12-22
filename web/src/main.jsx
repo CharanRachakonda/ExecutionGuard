@@ -125,7 +125,8 @@ function ProviderDialog({ config, close, connected, save }) {
     config.providers.find((p) => p.id === connected?.id) || config.providers[0],
   );
   const [model, setModel] = useState(connected?.model || selected.model);
-  const [busy, wait] = useState(false);
+  const [busy, wait] = useState("");
+  const [models, setModels] = useState([]);
   const [error, err] = useState("");
   const input = useRef(null);
   const live = useRef(true);
@@ -135,6 +136,27 @@ function ProviderDialog({ config, close, connected, save }) {
     },
     [],
   );
+  async function listModels() {
+    if (!input.current.reportValidity()) return;
+    wait("listing");
+    err("");
+    try {
+      const result = await api(
+        "provider/models",
+        {},
+        {
+          id: selected.id,
+          model: selected.model,
+          key: input.current.value.trim(),
+        },
+      );
+      if (live.current) setModels(result.models);
+    } catch (e) {
+      if (live.current) err(e.message);
+    } finally {
+      if (live.current) wait("");
+    }
+  }
   async function verify(e) {
     e.preventDefault();
     const provider = {
@@ -143,7 +165,7 @@ function ProviderDialog({ config, close, connected, save }) {
       model: model.trim(),
       key: input.current.value.trim(),
     };
-    wait(true);
+    wait("testing");
     err("");
     try {
       await api("provider/check", {}, provider);
@@ -151,7 +173,7 @@ function ProviderDialog({ config, close, connected, save }) {
     } catch (e) {
       if (live.current) {
         err(e.message);
-        wait(false);
+        wait("");
       }
     }
   }
@@ -165,12 +187,13 @@ function ProviderDialog({ config, close, connected, save }) {
         <label>
           Provider
           <select
-            disabled={busy}
+            disabled={!!busy}
             value={selected.id}
             onChange={(e) => {
               const choice = config.providers.find(
                 (p) => p.id === e.target.value,
               );
+              setModels([]);
               choose(choice);
               setModel(choice.model);
               input.current.value = "";
@@ -188,9 +211,12 @@ function ProviderDialog({ config, close, connected, save }) {
           Model ID
           <input
             required
-            disabled={busy}
+            disabled={!!busy}
             value={model}
-            onChange={(e) => setModel(e.target.value)}
+            onChange={(e) => {
+              err("");
+              setModel(e.target.value);
+            }}
             maxLength={150}
             spellCheck={false}
           />
@@ -199,23 +225,65 @@ function ProviderDialog({ config, close, connected, save }) {
           API key
           <input
             required
-            disabled={busy}
+            disabled={!!busy}
             type="password"
             autoComplete="new-password"
             ref={input}
+            onChange={() => {
+              setModels([]);
+              err("");
+            }}
             minLength={8}
             maxLength={2048}
             placeholder={"Enter your " + selected.label + " key"}
           />
         </label>
-        <a
-          className="keyLink"
-          href={selected.keys}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Get a {selected.label} key <ExternalLink />
-        </a>
+        <div className="providerLinks">
+          {selected.id === "groq" && (
+            <button
+              className="link"
+              type="button"
+              disabled={!!busy}
+              onClick={listModels}
+            >
+              {busy === "listing" ? "Loading models…" : "List Groq models"}
+            </button>
+          )}
+          <a
+            className="keyLink"
+            href={selected.keys}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Get a {selected.label} key <ExternalLink />
+          </a>
+        </div>
+        {models.length > 0 && (
+          <label>
+            Models listed by Groq
+            <select
+              disabled={!!busy}
+              value={models.includes(model) ? model : ""}
+              onChange={(e) => {
+                setModel(e.target.value);
+                err("");
+              }}
+            >
+              <option disabled value="">
+                Choose a model
+              </option>
+              {models.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+            <small>
+              Choose a chat model and test it to confirm access and JSON
+              support.
+            </small>
+          </label>
+        )}
         <p className="hint">
           The connection test sends a brief request without your code. Live
           reviews send code and tests to {selected.label}. Provider charges and
@@ -227,15 +295,15 @@ function ProviderDialog({ config, close, connected, save }) {
         </p>
         {error && <p role="alert">{error}</p>}
         <div className="row">
-          <button disabled={busy} className="primary">
+          <button disabled={!!busy} className="primary">
             <KeyRound />
-            {busy ? "Testing…" : "Test & connect"}
+            {busy === "testing" ? "Testing…" : "Test & connect"}
           </button>
           {connected && (
             <button
               className="link"
               type="button"
-              disabled={busy}
+              disabled={!!busy}
               onClick={() => save(null)}
             >
               Disconnect
